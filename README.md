@@ -11,7 +11,7 @@ Download the public datasets and place them as follows:
 
 | Dataset | Location |
 |---|---|
-| [ds00007526](https://openneuro.org/datasets/ds00007526) v1.0.2 | `data/raw/ds00007526/` |
+| [ds007526](https://openneuro.org/datasets/ds007526/versions/1.0.2) v1.0.2 (local folder name `ds00007526`) | `data/raw/ds00007526/` |
 | [MultimodalFoG](https://data.mendeley.com/datasets/t8j8v4hnm4) (EMG control only) | `data/raw/MultimodalFoG/` |
 
 Cleaned caches, features and results are written to `data/clean/` and `results_nomuscle/`.
