@@ -390,7 +390,7 @@ def main():
             logger.warning(f"  {sub_id}: cache missing, skipped")
             continue
 
-        # Convert to uV (P0, see the docstring of to_microvolt)
+        # Convert to uV (see the docstring of to_microvolt)
         rest_wins = to_microvolt(cache["rest"])   # (n_win, n_ch, n_samp)
         walk_wins = to_microvolt(cache["walk"])
 

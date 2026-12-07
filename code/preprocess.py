@@ -396,7 +396,7 @@ def main():
                     "bad_walk": ",".join(bad_walk), "bad_union": ",".join(bad_union)
                 })
 
-            # === Fix P1: unify the channel order before windowing ===
+            # === Unify the channel order before windowing ===
             # Use the rest channel order as the reference, take the rest-and-walk intersection and force walk
             # into the same order, so that (a) the channel axis of the two condition arrays is identical and
             # (b) meta["channels"] matches the data axis strictly (no alphabetical ordering assumed).
