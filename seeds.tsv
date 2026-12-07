@@ -1,0 +1,6 @@
+step	seed	where
+subtype_labels / LOSO folds	none	LOSO is deterministic given the participant table
+template learning (KMeans), classifier	42	loso_main.py, loso_lib.py: SEED
+label permutations (200)	default_rng(42), sequential	robustness.py: rng.permutation
+equalisation draws (20 per k)	default_rng(42 + d), d = 0..19	robustness.py
+C-grid x seed stability	0, 1, 7, 42, 2025	robustness.py: SEED_GRID
