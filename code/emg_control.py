@@ -1,5 +1,5 @@
 """
-emg_control.py - Direct test with the 8/4-channel EMG of MultimodalFoG:
+emg_control.py - Direct test with the 4-channel EMG of MultimodalFoG:
 
     **To what extent is the spectral feature of the walking-state EEG explained by concurrent muscle activity?**
 
@@ -7,11 +7,11 @@ This is not a subtype validation (FoG has no PIGD/TD labels); it supplies a deci
 ds007526 has no EMG channel, so the three controls of artefact_controls.py (band / region / relative power) are all **indirect** evidence.
 This script provides **direct** evidence.
 
-Data: cleaned output of MultimodalFoG
+Data: output of preprocess_fog.py in data/clean/MultimodalFoG
     signals/{pid}/eeg.npy  (N, 750, 25)  25-channel EEG, 0.5-40 Hz band-pass + 50 Hz notch, 250 Hz
     signals/{pid}/emg.npy  (N, 750, 4)   4-channel EMG, 20-200 Hz band-pass, 250 Hz
     labels/labels_{pid}.npy (N,)         1 = FOG, 0 = Non-FOG
-    3 s non-overlapping windows; 10 participants (all PD; the group field is a placeholder median split on FOG load, not HC/PD)
+    3 s non-overlapping windows; 10 participants with Parkinson's disease
 
 Method: three correlation measures that strip common drift step by step (the key design of this script):
     rho_raw      raw window-level correlation         -> **upper bound**, includes common drift with task progression

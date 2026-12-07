@@ -26,13 +26,30 @@ QC_DIR       = CLEAN_DATA_DIR / "qc_report"
 for d in [LOG_DIR, RESULT_DIR, CACHE_DIR, FEATURES_DIR, CV_SPLITS_DIR, QC_DIR]:
     d.mkdir(parents=True, exist_ok=True)
 
-# Cleaned output of the MultimodalFoG dataset, used only by the EMG control.
+# MultimodalFoG dataset (Zhang et al., 2022), used only by the EMG control.
+FOG_RAW_DATA_DIR   = PROJECT_ROOT / "data" / "raw" / "MultimodalFoG"
 FOG_CLEAN_DATA_DIR = PROJECT_ROOT / "data" / "clean" / "MultimodalFoG"
 FOG_EEG_CHANNELS = [
     "Fp1", "Fp2", "F3", "F4", "C3", "C4", "P3", "P4", "O1", "O2",
     "F7", "F8", "Fz", "Cz", "Pz", "FC1", "FC2", "CP1", "CP2",
     "FC5", "FC6", "CP5", "CP6", "TP9", "TP10",
 ]
+FOG_PREPROCESS = {
+    "sf_original":         500,       # sampling rate of the raw files, Hz
+    "sf_target":           250,       # resampling rate, Hz
+    "eeg_bandpass":        (0.5, 40.0),
+    "eeg_notch":           50.0,
+    "emg_bandpass":        (20.0, 200.0),
+    "window_sec":          3.0,       # non-overlapping windows
+    "samples_per_window":  750,       # 250 Hz x 3 s
+    "fog_min_sec":         5.0,       # shortest FOG episode counted as valid
+    "eeg_cols":            list(range(2, 27)),  # column indices of the raw files
+    "emg_cols":            [27, 28, 30, 31],
+    "label_col":           60,
+    "used_patients":       ["001", "003", "004", "006", "007", "008",
+                            "009", "010", "011", "012"],
+    "excluded_patients":   ["002", "005"],      # FOG episodes shorter than 5 s
+}
 
 # ---------------------------------------------------------------------------
 # Preprocessing of the resting-state and walking EEG

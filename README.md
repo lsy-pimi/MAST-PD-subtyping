@@ -46,7 +46,7 @@ Run in this order.
 | Protocol ladder, permutations, equalisation, C-grid (Tables 3–4, Fig. 4) | `robustness.py` | `results_nomuscle/robustness/` |
 | Split-half reliability (Fig. S2) | `reliability.py` | reliability tables |
 | Artefact controls | `artefact_controls.py` | control tables |
-| Cross-dataset EMG control (Fig. 3) | `emg_control.py` | EMG control tables |
+| Cross-dataset EMG control (Fig. 3) | `preprocess_fog.py`, `emg_control.py` | cleaned MultimodalFoG windows, EMG control tables |
 | Figures | `fig_loso_subtype.py`, `fig_emg_control_rev1.py`, `fig_supp_s9_rev1.py` | manuscript figures |
 
 `microstate_lib.py` and `loso_lib.py` are imported as libraries (templates, back-fitting, DeLong
