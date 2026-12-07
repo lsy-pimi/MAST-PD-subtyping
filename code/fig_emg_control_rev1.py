@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""_fig_emg_control_rev1.py — 重建正文 Figure 3（FoG 数据集上的 EMG 直接控制）。
+"""fig_emg_control_rev1.py - Rebuild Figure 3 of the manuscript (direct EMG control on the FoG dataset).
 
-rev1（审稿人 2 第 3 条）：放大字号、图例移出坐标区、每个面板标题下加一行结论。
-逻辑与 17_绘制投稿用图.py::fig11 相同，数据直接读 CSV，数字不手抄。
+Revision 1 (Reviewer 2, Comment 3): larger fonts, legends moved out of the axes, one line stating the conclusion under each panel title.
+Same logic as the original figure code; the data are read directly from the CSV files, no numbers are typed by hand.
 
-数据源：06_结果_nomuscle/fog_emg_control/band_correlations.csv, regression_r2.csv
-输出：  06_结果_nomuscle/figures_manuscript/Fig3_emg_control_rev1.png
+Data: results_nomuscle/fog_emg_control/band_correlations.csv, regression_r2.csv
+Output: results_nomuscle/figures_manuscript/Fig3_emg_control_rev1.png
 """
 from pathlib import Path
 
@@ -20,8 +20,8 @@ SRC = ROOT / "results_nomuscle" / "fog_emg_control"
 OUT = ROOT / "results_nomuscle" / "figures_manuscript"
 OUT.mkdir(parents=True, exist_ok=True)
 
-# 画布 9.0 in 宽，缩印至版面 15.75 cm 时比例 ≈ 0.69：
-# 基础 10 pt → 6.9 pt，数值标注 8.5 pt → 5.9 pt（原版 9.6 in + 6.2 pt 标注 → 4.0 pt）
+# Canvas width 9.0 in; when reduced to the 15.75 cm column the scale factor is about 0.69:
+# base 10 pt -> 6.9 pt, value labels 8.5 pt -> 5.9 pt (the original 9.6 in canvas with 6.2 pt labels gave 4.0 pt)
 plt.rcParams.update({
     "font.family": "DejaVu Sans",
     "font.size": 10,
@@ -50,7 +50,7 @@ fig, axes = plt.subplots(1, 3, figsize=(9.0, 4.0))
 fig.subplots_adjust(wspace=0.55, top=0.84)
 x = np.arange(len(bands)); w = 0.38
 
-# (a) 绝对 vs 相对
+# (a) absolute vs relative
 ax = axes[0]
 ax.bar(x - w / 2, abs_v, w, color=C_A, label="Absolute power", alpha=0.9)
 ax.bar(x + w / 2, rel_v, w, color=C_B, label="Relative power", alpha=0.9)
@@ -69,7 +69,7 @@ for i, (a_, r_) in enumerate(zip(abs_v, rel_v)):
     ax.text(i - w / 2, a_ + 0.008, f"{a_:.3f}", ha="center", fontsize=8.5)
     ax.text(i + w / 2, r_ + 0.008, f"{r_:.3f}", ha="center", fontsize=8.5)
 
-# (b) 区域级
+# (b) region level
 ax = axes[1]
 rg = s[s["power"] == "rel"].groupby(["pid", "region"])["rho_diff"].mean()
 rm = rg.groupby("region").mean()
@@ -90,7 +90,7 @@ ax.set_ylim(-0.07, 0.10)
 ax.set_title("b  No regional EMG hotspot", loc="left",
              fontweight="bold", fontsize=10, pad=22)
 
-# (c) 残差保留率
+# (c) residual variance kept
 ax = axes[2]
 d2 = dr[dr["split"] == "all"]
 r2 = [d2[d2["band"] == b]["cv_r2"].mean() for b in bands]

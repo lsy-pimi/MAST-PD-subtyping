@@ -1,28 +1,28 @@
 """
-artefact_controls.py — 回答三个问题
+artefact_controls.py - Answers three questions
 
-  #1 判决性控制: 行走态 EEG 的亚型判别信号**是不是肌电伪迹**?
-      (a) 频带限制: 丢 gamma(30-40Hz) / 只留 δθα(≤13Hz)
-      (b) 区域分解: 丢额区+颞区(肌电源) / 逐区域单跑
-      (c) 相对功率 vs 绝对功率
-      ★ 预声明判据: 低频存活 + 非伪迹区有信号 + 相对功率存活 => 可作主任务;
-        任一失败即判为伪迹/宽带幅度承载。
+  #1 Decisive control: is the subtype signal in the walking-state EEG **a muscle artefact**?
+      (a) Band restriction: drop gamma (30-40 Hz) / keep only delta, theta, alpha (<= 13 Hz)
+      (b) Regional decomposition: drop frontal + temporal regions (EMG sources) / run each region alone
+      (c) Relative power vs absolute power
+      * Pre-declared criterion: low frequencies survive + signal in non-artefact regions + relative power survives => usable as the main task;
+        any failure means the signal is carried by artefacts or broadband amplitude.
 
-  #2 跨条件迁移: walk 的信号是与 rest **共享**, 还是**条件特异**?
-      判据(预声明): 跨条件 AUC 的 95% CI
-        下限 > 0.50  => 两条件共享判别信号
-        上限 < 0.55  => 条件特异(融合增益只是数据变多)
-        其余         => 不可判
+  #2 Cross-condition transfer: is the walking signal **shared** with rest or **condition-specific**?
+      Pre-declared criterion, based on the 95% CI of the cross-condition AUC:
+        lower bound > 0.50  => the two conditions share the discriminative signal
+        upper bound < 0.55  => condition-specific (the fusion gain only reflects more data)
+        otherwise           => inconclusive
 
-  #3 子样本稳定性: 效果是否依赖少数几个被试?
-      随机取 75% 被试重复 200 次, 看折外 macro-AUC 的分布
+  #3 Subsample stability: does the effect depend on a few participants?
+      Draw 75% of the participants at random 200 times and look at the distribution of the out-of-fold macro-AUC
 
-特征布局 (120 维, 来自 features.extract_all_features):
-    6 个空间块 × 20 维, 块序 = [global, frontal, central, parietal, temporal, occipital]
-    块内 20 维 = [abs δθαβγ(0-4), rel δθαβγ(5-9), θ/β(10), α/β(11),
-                  非周期2(12-13), 时域4(14-17), 复杂度2(18-19)]
+Feature layout (120 features, from features.extract_all_features):
+    6 spatial blocks x 20 features, block order = [global, frontal, central, parietal, temporal, occipital]
+    within a block, 20 features = [abs delta/theta/alpha/beta/gamma (0-4), rel delta/theta/alpha/beta/gamma (5-9), theta/beta (10), alpha/beta (11),
+                  aperiodic 2 (12-13), time-domain 4 (14-17), complexity 2 (18-19)]
 
-用法:
+Usage:
     python artefact_controls.py --task pigd_td
 """
 import argparse
@@ -45,9 +45,9 @@ REGIONS = ["global", "frontal", "central", "parietal", "temporal", "occipital"]
 N_BLK, N_FEAT = 6, 20
 
 
-# ---------- 特征索引工具 ----------
+# ---------- Feature-index utilities ----------
 def by_feature(j_list):
-    """取所有空间块内的第 j 类特征。"""
+    """Take the j-th feature type within all spatial blocks."""
     return [r * N_FEAT + j for r in range(N_BLK) for j in j_list]
 
 
@@ -64,19 +64,19 @@ def drop_region(r_list):
 
 
 FEATSETS = {
-    "全部特征(基线)":            list(range(120)),
-    "去 gamma(30-40Hz)":        drop_feature([4, 9]),
-    "仅低频 δθα (≤13 Hz)":      by_feature([0, 1, 2, 5, 6, 7]),
-    "去额区+颞区(肌电源)":       drop_region([1, 4]),
-    "仅相对功率":                by_feature([5, 6, 7, 8, 9]),
-    "仅绝对功率":                by_feature([0, 1, 2, 3, 4]),
-    "仅时域+复杂度":             by_feature([14, 15, 16, 17, 18, 19]),
+    "All features (baseline)":            list(range(120)),
+    "Drop gamma (30-40 Hz)":        drop_feature([4, 9]),
+    "Low frequencies only (<= 13 Hz)":      by_feature([0, 1, 2, 5, 6, 7]),
+    "Drop frontal + temporal (EMG sources)":       drop_region([1, 4]),
+    "Relative power only":                by_feature([5, 6, 7, 8, 9]),
+    "Absolute power only":                by_feature([0, 1, 2, 3, 4]),
+    "Time-domain + complexity only":             by_feature([14, 15, 16, 17, 18, 19]),
 }
 for _i, _r in enumerate(REGIONS):
-    FEATSETS[f"仅{_r}区"] = by_region([_i])
+    FEATSETS[f"{_r} only"] = by_region([_i])
 
 
-# ---------- 数据 ----------
+# ---------- Data ----------
 def load(task):
     lab = pd.read_csv(str(CLEAN_DATA_DIR / "subtype_labels.tsv"), sep="\t")
     m = {"PIGD": 0, "TD": 1}
@@ -110,7 +110,7 @@ def macro_auc(y, p):
 
 
 def oof(X, ymap, fold_list, idx=None):
-    """返回 {sub: P(TD)} 折外分数; idx 可限制特征列。"""
+    """Return the out-of-fold scores as {sub: P(TD)}; idx can restrict the feature columns."""
     cols = list(range(X.shape[1])) if idx is None else idx
     out = {}
     for tr, va, te in fold_list:
@@ -144,10 +144,10 @@ def boot_ci(y, s, n_boot=2000, seed=42):
 
 
 # ============================================================
-# #1 判决性控制
+# #1 Decisive control
 # ============================================================
 def part1(ymap, fw, folds):
-    logger.info("\n--- #1 判决性控制：是不是肌电伪迹？---")
+    logger.info("\n--- #1 Decisive control: is it a muscle artefact? ---")
     rows = []
     for name, idx in FEATSETS.items():
         sc = oof(fw, ymap, folds, idx)
@@ -155,17 +155,17 @@ def part1(ymap, fw, folds):
         y = [ymap[s] for s in subs]
         a = macro_auc(y, [[1 - sc[s], sc[s]] for s in subs])
         rows.append({"feature_set": name, "n_features": len(idx), "macro_auc": a})
-        logger.info(f"  {name:<24} ({len(idx):>3} 维)  AUC = {a:.4f}")
+        logger.info(f"  {name:<24} ({len(idx):>3} features)  AUC = {a:.4f}")
     base = rows[0]["macro_auc"]
-    logger.info(f"  基线 = {base:.4f}")
+    logger.info(f"  Baseline = {base:.4f}")
     return pd.DataFrame(rows), base
 
 
 # ============================================================
-# #2 跨条件迁移
+# #2 Cross-condition transfer
 # ============================================================
 def part2(ymap, fr, fw, folds):
-    logger.info("\n--- #2 跨条件迁移：共享 还是 条件特异？---")
+    logger.info("\n--- #2 Cross-condition transfer: shared or condition-specific? ---")
     res = {}
     for tag, Xtr, Xte in [("rest -> walk", fr, fw), ("walk -> rest", fw, fr)]:
         out = {}
@@ -191,29 +191,29 @@ def part2(ymap, fr, fw, folds):
         res[tag] = (a, lo, hi, len(subs))
         logger.info(f"  {tag}: AUC = {a:.4f}  95% CI = [{lo:.3f}, {hi:.3f}]  (n={len(subs)})")
 
-    logger.info("  判据(预声明): 下限>0.50 => 共享; 上限<0.55 => 条件特异; 其余 => 不可判")
+    logger.info("  Pre-declared criterion: lower bound > 0.50 => shared; upper bound < 0.55 => condition-specific; otherwise => inconclusive")
     for tag, (a, lo, hi, n) in res.items():
         if lo > 0.50:
-            v = "共享"
+            v = "shared"
         elif hi < 0.55:
-            v = "条件特异"
+            v = "condition-specific"
         else:
-            v = "不可判"
+            v = "inconclusive"
         logger.info(f"    {tag}: {v}")
     return res
 
 
 # ============================================================
-# #3 子样本稳定性
+# #3 Subsample stability
 # ============================================================
 def part3(ymap, fw, n_repeat=200, frac=0.75):
-    logger.info(f"\n--- #3 子样本稳定性：{n_repeat} 次 × 随机 {int(frac*100)}% 被试 ---")
+    logger.info(f"\n--- #3 Subsample stability: {n_repeat} repetitions x a random {int(frac*100)}% of the participants ---")
     subs = list(ymap.keys())
     y_all = np.array([ymap[s] for s in subs])
     rng = np.random.RandomState(42)
     aucs = []
     for it in range(n_repeat):
-        # 分层抽样, 保证子样本里两类都有
+        # stratified sampling, so that both classes are present in the subsample
         idx = []
         for c in (0, 1):
             ci = np.where(y_all == c)[0]
@@ -242,9 +242,9 @@ def part3(ymap, fw, n_repeat=200, frac=0.75):
                               [[1 - sc[s], sc[s]] for s in keys]))
     aucs = np.array(aucs)
     q5, med, q95 = np.percentile(aucs, [5, 50, 95])
-    logger.info(f"  中位数 = {med:.4f}   5-95% = [{q5:.4f}, {q95:.4f}]")
-    logger.info(f"  AUC > 0.65 的子样本占比 = {(aucs > 0.65).mean()*100:.1f}%")
-    logger.info(f"  AUC > 0.50 的子样本占比 = {(aucs > 0.50).mean()*100:.1f}%")
+    logger.info(f"  Median = {med:.4f}   5-95% = [{q5:.4f}, {q95:.4f}]")
+    logger.info(f"  Share of subsamples with AUC > 0.65 = {(aucs > 0.65).mean()*100:.1f}%")
+    logger.info(f"  Share of subsamples with AUC > 0.50 = {(aucs > 0.50).mean()*100:.1f}%")
     return aucs, (q5, med, q95)
 
 
@@ -271,47 +271,47 @@ def main():
                   for k, v in res2.items()]).to_csv(str(out / "cross_condition.csv"), index=False)
     np.save(str(out / "subsample_aucs.npy"), aucs)
 
-    # 判读
-    low = df1.loc[df1.feature_set == "仅低频 δθα (≤13 Hz)", "macro_auc"].iloc[0]
-    noft = df1.loc[df1.feature_set == "去额区+颞区(肌电源)", "macro_auc"].iloc[0]
-    rel = df1.loc[df1.feature_set == "仅相对功率", "macro_auc"].iloc[0]
-    abso = df1.loc[df1.feature_set == "仅绝对功率", "macro_auc"].iloc[0]
-    logger.info("\n--- #1 判读（预声明判据）---")
+    # Interpretation
+    low = df1.loc[df1.feature_set == "Low frequencies only (<= 13 Hz)", "macro_auc"].iloc[0]
+    noft = df1.loc[df1.feature_set == "Drop frontal + temporal (EMG sources)", "macro_auc"].iloc[0]
+    rel = df1.loc[df1.feature_set == "Relative power only", "macro_auc"].iloc[0]
+    abso = df1.loc[df1.feature_set == "Absolute power only", "macro_auc"].iloc[0]
+    logger.info("\n--- #1 Interpretation (pre-declared criteria) ---")
     c1 = low > 0.60
     c2 = noft > 0.60
     c3 = rel > abso
-    logger.info(f"  (a) 低频(≤13Hz)仍可判别: {low:.4f}  -> {'通过' if c1 else '失败'}")
-    logger.info(f"  (b) 去掉额+颞(肌电源)仍可判别: {noft:.4f}  -> {'通过' if c2 else '失败'}")
-    logger.info(f"  (c) 相对功率({rel:.4f}) > 绝对功率({abso:.4f}) -> {'通过' if c3 else '失败'}")
-    verdict = "三条全通过 => 不是肌电/宽带幅度承载，可作主任务" if (c1 and c2 and c3) \
-        else "有控制未通过 => 需按伪迹处理，主结论需削弱"
-    logger.info(f"  结论: {verdict}")
+    logger.info(f"  (a) low frequencies (<= 13 Hz) still discriminative: {low:.4f}  -> {'pass' if c1 else 'fail'}")
+    logger.info(f"  (b) frontal + temporal (EMG sources) removed, still discriminative: {noft:.4f}  -> {'pass' if c2 else 'fail'}")
+    logger.info(f"  (c) relative power ({rel:.4f}) > absolute power ({abso:.4f}) -> {'pass' if c3 else 'fail'}")
+    verdict = "all three checks pass => not carried by EMG or broadband amplitude, usable as the main task" if (c1 and c2 and c3) \
+        else "at least one control failed => treat as an artefact and weaken the main conclusion"
+    logger.info(f"  Verdict: {verdict}")
 
-    rows = [{"check": "低频<=13Hz仍可判别", "value": low, "pass": bool(c1)},
-            {"check": "去额+颞仍可判别", "value": noft, "pass": bool(c2)},
-            {"check": "相对功率>绝对功率", "value": rel - abso, "pass": bool(c3)}]
+    rows = [{"check": "low frequencies <= 13 Hz still discriminative", "value": low, "pass": bool(c1)},
+            {"check": "frontal + temporal removed, still discriminative", "value": noft, "pass": bool(c2)},
+            {"check": "relative power > absolute power", "value": rel - abso, "pass": bool(c3)}]
     pd.DataFrame(rows).to_csv(str(out / "verdict.csv"), index=False)
 
-    L = [f"# {args.task} — 判决性控制与稳健性", "",
-         "## #1 判决性控制（是不是肌电伪迹）", "",
-         "| 特征集 | 维数 | macro-AUC |", "|---|---|---|"]
+    L = [f"# {args.task} - decisive controls and robustness", "",
+         "## #1 Decisive control (is it a muscle artefact)", "",
+         "| Feature set | Features | macro-AUC |", "|---|---|---|"]
     for _, r in df1.iterrows():
         L.append(f"| {r['feature_set']} | {r['n_features']} | {r['macro_auc']:.4f} |")
-    L += ["", "预声明判据：低频存活 + 非伪迹区有信号 + 相对功率存活 => 可作主任务", "",
-          f"- (a) 仅低频 δθα (≤13 Hz): {low:.4f} → {'通过' if c1 else '失败'}",
-          f"- (b) 去额区+颞区(肌电源): {noft:.4f} → {'通过' if c2 else '失败'}",
-          f"- (c) 相对功率 {rel:.4f} vs 绝对功率 {abso:.4f} → {'通过' if c3 else '失败'}", "",
+    L += ["", "Pre-declared criteria: low frequencies survive + signal in non-artefact regions + relative power survives => usable as the main task", "",
+          f"- (a) low frequencies only (<= 13 Hz): {low:.4f} -> {'pass' if c1 else 'fail'}",
+          f"- (b) frontal + temporal regions dropped (EMG sources): {noft:.4f} -> {'pass' if c2 else 'fail'}",
+          f"- (c) relative power {rel:.4f} vs absolute power {abso:.4f} -> {'pass' if c3 else 'fail'}", "",
           f"**{verdict}**", "",
-          "## #2 跨条件迁移", "", "| 方向 | macro-AUC | 95% CI |", "|---|---|---|"]
+          "## #2 Cross-condition transfer", "", "| Direction | macro-AUC | 95% CI |", "|---|---|---|"]
     for k, (a, lo, hi, n) in res2.items():
-        v = "共享" if lo > 0.50 else ("条件特异" if hi < 0.55 else "不可判")
+        v = "shared" if lo > 0.50 else ("condition-specific" if hi < 0.55 else "inconclusive")
         L.append(f"| {k} | {a:.4f} | [{lo:.3f}, {hi:.3f}] — {v} |")
-    L += ["", "## #3 子样本稳定性", "",
-          f"- 重复 {len(aucs)} 次，每次随机取 75% 被试",
-          f"- 中位数 {med:.4f}，5–95% [{q5:.4f}, {q95:.4f}]",
-          f"- AUC > 0.65 的比例 {(aucs > 0.65).mean()*100:.1f}%", ""]
+    L += ["", "## #3 Subsample stability", "",
+          f"- {len(aucs)} repetitions, each with a random 75% of the participants",
+          f"- median {med:.4f}, 5-95% [{q5:.4f}, {q95:.4f}]",
+          f"- share with AUC > 0.65: {(aucs > 0.65).mean()*100:.1f}%", ""]
     (out / "summary.md").write_text("\n".join(L), encoding="utf-8")
-    logger.info(f"\n结果保存至 {out}")
+    logger.info(f"\nResults saved to {out}")
 
 
 if __name__ == "__main__":

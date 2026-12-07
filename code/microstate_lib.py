@@ -1,17 +1,17 @@
 """
-microstate_lib.py — 让行走态 macro-AUC 超过 0.760 的两种改进
+microstate_lib.py - Two improvements that push the walking-state macro-AUC above 0.760
 
-观察（来自 30_）：朴素拼接 Spectral(0.760) + MAST-15(0.713) 反而降到 0.734，
-因为微状态条件维度在行走态有噪声，直接拼接到强谱信号上会稀释后者。
+Observation: naively concatenating Spectral (0.760) with MAST-15 (0.713) lowers the AUC to 0.734,
+because the microstate-conditional dimensions are noisy in the walking state and dilute the strong spectral signal.
 
-两种改进（均保持 折叠内模板 / 被试独立 / pooled OOF 协议）：
-  A) MAST-dev：每 (微状态×区×带) 的相对功率 减去 该被试的「边际」谱 (rel 跨微状态平均)，
-     只保留「微状态特有的谱调制」（即 Meng 关心的微状态拓扑，但用比值偏差表示，抗肌电）。
-     这比直接用条件功率更「正交」于谱基线，理论上更易互补。
-  B) 概率级集成：分别训练 Spectral 与 MAST-15 两个 ET，对其 OOF 概率取平均。
-     避免把噪声维度直接喂入同一棵树稀释谱信号。
+Two improvements (both keep fold-internal templates / participant independence / pooled out-of-fold protocol):
+  A) MAST-dev: the relative power of each (microstate x region x band) cell minus the participant's *marginal*
+     spectrum (rel averaged over microstates), keeping only the microstate-specific spectral modulation
+     (the microstate topography of interest in Meng et al., expressed as a ratio deviation, which is robust to EMG).
+     This is more orthogonal to the spectral baseline than the conditional power and should therefore complement it more easily.
+     B) Probability-level ensemble: one ExtraTrees model is trained on Spectral and one on MAST-15, and their out-of-fold probabilities are averaged, so noisy dimensions never enter the same tree as the spectral signal.
 
-报告（K=4，ET + LogReg）：
+Results (K = 4, ExtraTrees + logistic regression):
   Spectral / MAST-15 / MAST-dev / Fusion(S+dev) / Ensemble(Spectral ∨ MAST-15)
 """
 import argparse
@@ -93,7 +93,7 @@ def _bandpass(x, lo, hi, order=4):
 
 
 def subject_mast(X, T, K, reg_idx, n_r):
-    """返回 rel (K*nb*nr,) 与 dev (K*nb*nr,) = rel - 跨微状态平均的边际谱。"""
+    """Return rel (K*nb*nr,) and dev (K*nb*nr,) = rel minus the marginal spectrum averaged over microstates."""
     W, C, Tt = X.shape
     nb = len(BANDS)
     rel = np.zeros((K, nb, C))
@@ -110,7 +110,7 @@ def subject_mast(X, T, K, reg_idx, n_r):
             occ[k] += m.sum()
     tot = rel.sum(axis=1, keepdims=True)
     rel = rel / np.maximum(tot, 1e-12)
-    # 边际谱：按占用时间加权平均，再跨带归一（与 rel 同尺度）
+    # Marginal spectrum: occupancy-weighted mean, then normalised over bands (same scale as rel)
     marg = (rel * occ[:, None, None]).sum(axis=0, keepdims=True) / max(occ.sum(), 1e-12)
     marg = marg / np.maximum(marg.sum(axis=1, keepdims=True), 1e-12)
     dev = rel - marg
@@ -211,7 +211,7 @@ def run_families(cond, K, fold_idx, subs, ymap, reg_idx, n_r, sp_dict, model, se
                      ("MAST-15(fusion)", m15_sc), ("Fusion(S+dev)", mdev_sc)):
         ok = ~np.isnan(sc)
         out[name] = macro_auc(yv[ok], sc[ok])
-    # 概率级集成：Spectral ∨ MAST-15(alone) —— 两个真正不同的分支
+    # Probability-level ensemble: Spectral or MAST-15 (alone), two genuinely different branches
     both = ~np.isnan(sp_sc) & ~np.isnan(m15alone_sc)
     ens = (sp_sc[both] + m15alone_sc[both]) / 2.0
     out["Ensemble(S∨MAST-15)"] = macro_auc(yv[both], ens)
@@ -225,7 +225,7 @@ def main():
     args = ap.parse_args()
 
     logger.info("=" * 70)
-    logger.info("31_ 微状态偏差融合 — 目标 行走态 > 0.760")
+    logger.info("microstate_lib - target: walking state above 0.760")
     logger.info("=" * 70)
     reg_idx, reg_names = build_region_index()
     n_r = len(reg_names)
@@ -271,10 +271,10 @@ def main():
                             f"Ensemble={r['Ensemble(S∨MAST-15)']:.4f}")
 
     df = pd.read_csv(str(csv_path), sep="\t")
-    logger.info("\n=== 结果 (K=4, ExtraTrees) ===")
+    logger.info("\n=== Results (K = 4, ExtraTrees) ===")
     logger.info("\n" + df[df.K == 4].round(4).to_string())
     bw = df[(df.condition == "walk") & (df.model == "et")]["Ensemble(S∨MAST-15)"].max()
-    logger.info(f"\n行走态 ET 集成最佳 = {bw:.4f}  -> 目标 0.760 {'达成' if bw > 0.760 else '未达成'}")
+    logger.info(f"\nBest walking-state ensemble = {bw:.4f}  -> target 0.760 {'reached' if bw > 0.760 else 'not reached'}")
 
 
 if __name__ == "__main__":

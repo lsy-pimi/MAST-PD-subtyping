@@ -1,43 +1,43 @@
 # -*- coding: utf-8 -*-
 """
-loso_main.py — 主协议（LOSO + balanced-LR）下的全特征族对照 + HC vs PD 任务
+loso_main.py - Comparison of all feature families under the main protocol (LOSO + balanced LR) and the HC vs PD task
 
-背景：被拒稿的全部主张建立在 ExtraTrees 分层 5 折口径上，而正文改用的主协议是
-被试级留一（LOSO）+ L2-LogisticRegression(balanced, C=1.0)。本脚本在**同一套
-LOSO 协议**下补齐此前只有 ET 口径的特征族，使主表内部完全自洽：
+Background: all claims of the earlier submission rested on a stratified five-fold ExtraTrees protocol, whereas the
+revised manuscript uses participant-level leave-one-subject-out (LOSO) + L2 LogisticRegression (balanced, C = 1.0).
+This script completes the feature families that previously existed only under the ExtraTrees protocol under the **same LOSO protocol**, so that the main table is fully self-consistent:
 
-  任务 A（亚型 PIGD vs TD, n=87）
-    Spectral120 / Spectral30 / MAST-15(K*band*15区) / **微状态动态11维** / **临床变量**
-    + 概率集成 Ens30，配对 DeLong + 2000 分层 bootstrap，非劣界 -0.05
-  任务 B（HC vs PD, n=127）
-    rest / walk / rest⊕walk 特征级融合 / walk−rest 差分，同上统计
-    —— 回答「运动态是否优于静息态」以及「融合是否有增量」这两个阳性问题
+  Task A (subtypes PIGD vs TD, n = 87)
+    Spectral120 / Spectral30 / MAST-15 (K * band * 15 regions) / **microstate dynamics, 11 features** / **clinical variables**
+    + the probability ensemble Ens30, with paired DeLong tests + 2000 stratified bootstraps, non-inferiority margin -0.05
+  Task B (HC vs PD, n = 127)
+    rest / walk / rest-and-walk feature-level fusion / walk-minus-rest difference, with the same statistics,
+    answering two positive questions: whether the walking state outperforms rest, and whether fusion adds information
 
-防泄漏与 loso_lib.py 完全一致：模板只在训练被试的 GFP 峰值地形图上学习，
-被试级留一，RobustScaler 在训练折拟合，分类器超参先验固定（seed 42）。
-MAST 的代码路径复用 loso_lib.fast_mast（同一窗口循环内顺带算动态特征），
-经 _diag_mast_diff.py 验证：同一模板矩阵下两者 MAST 向量逐位相同。
+Leakage control is identical to loso_lib.py: templates are learned only on the GFP-peak maps of the training participants,
+one participant is held out at a time, RobustScaler is fitted on the training fold, and the classifier hyper-parameters are fixed a priori (seed 42).
+The MAST code path reuses loso_lib.fast_mast (the dynamic features are computed in the same window loop);
+this was verified with a dedicated diagnostic script: the two implementations give bit-identical MAST vectors for the same template matrix.
 
-可复现性（重要）：m31.learn_templates 走 sklearn KMeans，多线程 BLAS 下同一输入
-两次调用可得 1e-8 量级差异，经 LOSO 逐级放大后 AUC 会在第三位小数漂移
-（rest MAST15：0.6025 多线程 vs 0.6052 多线程重跑）。故本脚本默认把 intra-op
-线程数钉为 1（R3_PIN_THREADS=1），正式投稿数字只认单线程固定运行的那一次；
-如需关闭钉死，设 R3_PIN_THREADS=0 并在记录中注明。
+Reproducibility (important): m31.learn_templates uses sklearn KMeans; under multi-threaded BLAS two calls on the same
+input can differ at the 1e-8 level, and after LOSO amplification the AUC drifts in the third decimal
+(rest MAST15: 0.6025 multi-threaded vs 0.6052 on a multi-threaded rerun). This script therefore pins the intra-op
+thread count to 1 by default (R3_PIN_THREADS = 1); the numbers reported in the manuscript come from a single-threaded run.
+To disable pinning, set R3_PIN_THREADS = 0 and note it in your records.
 
-输出（不覆盖 loso_lib）：06_结果_nomuscle/loso_main/
-  oof_sub_{cond}.csv      任务 A 每人 OOF 概率（各特征族一列）
-  oof_hcpd_{view}.csv     任务 B 每人 OOF 概率
-  subtype_summary.csv     任务 A 主表（AUC/CI/Δ/DeLong/NI）
-  hcpd_summary.csv        任务 B 主表
-  subgroup_walk.csv       UPDRS-III 分层 / 性别 / 年龄 / LEDD 的 AUC（LOSO 口径）
-用法：
-    python loso_main.py              # 全部
-    python loso_main.py --task sub   # 只跑任务 A
-    python loso_main.py --task hcpd  # 只跑任务 B
+Output (does not overwrite loso_lib): results_nomuscle/loso_main/
+  oof_sub_{cond}.csv      Task A, out-of-fold probability per participant (one column per feature family)
+  oof_hcpd_{view}.csv     Task B, out-of-fold probability per participant
+  subtype_summary.csv     Task A main table (AUC / CI / difference / DeLong / non-inferiority)
+  hcpd_summary.csv        Task B main table
+  subgroup_walk.csv       AUC stratified by UPDRS-III / sex / age / LEDD (LOSO)
+Usage:
+    python loso_main.py              # everything
+    python loso_main.py --task sub   # Task A only
+    python loso_main.py --task hcpd  # Task B only
 """
 import os
 
-# 必须在 import numpy 之前设置，否则 BLAS 已按多线程加载
+# Must be set before numpy is imported, otherwise BLAS is already loaded with multiple threads
 if os.environ.get("R3_PIN_THREADS", "1") == "1":
     for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
                "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
@@ -56,7 +56,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import RobustScaler
 
-# sklearn 1.8 对 penalty='l2' 弃用告警 + 高维小样本收敛告警会刷屏，且不影响数值
+# sklearn 1.8 floods the log with deprecation warnings for penalty='l2' and with convergence warnings for small high-dimensional samples; neither affects the numbers
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
 
@@ -90,21 +90,21 @@ NBANDS = len(m31.BANDS)
 SF = 64
 rng = np.random.default_rng(SEED)
 PINNED = os.environ.get("OMP_NUM_THREADS") == "1"
-logger.info(f"intra-op 线程钉死={PINNED} "
+logger.info(f"intra-op threads pinned={PINNED} "
             f"(OMP={os.environ.get('OMP_NUM_THREADS')}, "
             f"OPENBLAS={os.environ.get('OPENBLAS_NUM_THREADS')}, "
             f"MKL={os.environ.get('MKL_NUM_THREADS')})")
 
-# 临床变量（任务 A 的临床基线；缺失值以中位数填补）
+# Clinical variables (clinical baseline of Task A; missing values are imputed with the median)
 CLIN_COLS = ["age", "sex", "disease_duration", "ledd", "moca",
              "updrs_part_iii", "updrs_total", "ctt"]
 
 
-# ---------------------------------------------------------------- 特征 ----------
+# ---------------------------------------------------------------- Features ----------
 def dyn11_from_labels(labs, K, sf=SF):
-    """单窗标签序列 -> [dwell(K), occupancy(K), self-transition(K)]，调用方再截 11 维。
+    """Window label sequence -> [dwell(K), occupancy(K), self-transition(K)]; the caller keeps 11 of them.
 
-    与正文 §2.4.2 一致：不做最小时长合并；无出现的簇 dwell/occurrence 记 0。
+    Consistent with Section 2.4.2 of the manuscript: no minimum-duration merging; clusters that never occur get dwell/occurrence 0.
     """
     n = len(labs)
     dwell = np.zeros(K)
@@ -125,9 +125,9 @@ def dyn11_from_labels(labs, K, sf=SF):
 
 
 def mast_and_dyn(s, cond, T, reg_idx, n_r):
-    """一次窗口循环同时产出 MAST(K*band*region) 与微状态动态（11 维取法见调用处）。
+    """One window loop producing both MAST (K * band * region) and the microstate dynamics (11 features, see the caller).
 
-    MAST 部分与 loso_lib.fast_mast 逐行等价，保证与已落盘的 loso_summary 可比。
+    The MAST part is line-by-line equivalent to loso_lib.fast_mast, which keeps it comparable with the stored loso_summary.
     """
     X, wins = r2.precompute(s, cond)
     W = len(wins)
@@ -152,15 +152,15 @@ def mast_and_dyn(s, cond, T, reg_idx, n_r):
         cols = [c for c in range(C) if reg_idx[c] == ri]
         if cols:
             out[:, :, ri] = rel[:, :, cols].mean(axis=-1)
-    # 跨窗平均（与 28_ 微状态 2x2 的 subject_features 口径一致）
+    # Mean across windows (same definition as subject_features in the microstate 2 x 2 analysis)
     dyn = np.concatenate([dwell.mean(axis=0),
-                          occ.mean(axis=0)[1:],          # 去一维避免完全共线
-                          self_tr.mean(axis=0)])         # 4 维自转移
+                          occ.mean(axis=0)[1:],          # drop one to avoid perfect collinearity
+                          self_tr.mean(axis=0)])         # 4 self-transitions
     return out.reshape(-1), dyn.astype(float)
 
 
 def load_sub_labels():
-    """PIGD=0, TD=1（与正文/旧稿一致）；HC 不入亚型任务。"""
+    """PIGD = 0, TD = 1 (as in the manuscript and the earlier submission); HC is not part of the subtype task."""
     return m31.load_labels()
 
 
@@ -173,7 +173,7 @@ def clinical_matrix(pids):
     par = pd.read_csv(CLEAN_DATA_DIR / "participants_clean.tsv", sep="\t") \
         .set_index("participant_id")
     X = par.loc[[p for p in pids], CLIN_COLS].copy()
-    # sex 在原始表里是 'M'/'F' 字符串，先编码再转数值
+    # sex is coded 'M'/'F' in the raw table; encode before converting to numeric
     if "sex" in X.columns:
         X["sex"] = X["sex"].map({"M": 1, "F": 0}).fillna(X["sex"])
     X = X.apply(pd.to_numeric, errors="coerce")
@@ -182,7 +182,7 @@ def clinical_matrix(pids):
 
 
 def fit_predict_lr(Xtr, Xte, ytr, seed=SEED):
-    """LOSO 单折：训练折拟合 RobustScaler + L2-LR，返回测试被试的 positive 概率。"""
+    """One LOSO fold: fit RobustScaler + L2-LR on the training participants and return the positive-class probability of the held-out participant."""
     sc = RobustScaler().fit(Xtr)
     clf = LogisticRegression(penalty="l2", C=1.0, class_weight="balanced",
                              max_iter=5000, random_state=seed)
@@ -191,9 +191,9 @@ def fit_predict_lr(Xtr, Xte, ytr, seed=SEED):
     return float(pr[0, list(clf.classes_).index(1)])
 
 
-# ---------------------------------------------------------------- 统计 ----------
+# ---------------------------------------------------------------- Statistics ----------
 def auc_ci(y, s, b=B):
-    """AUC 的 2000 次分层 percentile bootstrap CI。"""
+    """95% percentile bootstrap CI of the AUC from 2000 stratified resamples."""
     ok = ~np.isnan(s)
     y, s = np.asarray(y)[ok], np.asarray(s)[ok]
     pt = roc_auc_score(y, s)
@@ -206,7 +206,7 @@ def auc_ci(y, s, b=B):
 
 
 def paired(y, s_new, s_ref, name_map, b=B):
-    """s_new vs s_ref 的配对 DeLong + bootstrap ΔAUC + 非劣判定。"""
+    """Paired DeLong test of s_new vs s_ref + bootstrap of the AUC difference + non-inferiority decision."""
     ok = ~np.isnan(s_new) & ~np.isnan(s_ref)
     yy = np.asarray(y)[ok]
     _, p, _ = r2.delong(np.asarray(s_new)[ok], np.asarray(s_ref)[ok], yy)
@@ -220,7 +220,7 @@ def paired(y, s_new, s_ref, name_map, b=B):
     }
 
 
-# ---------------------------------------------------------------- 任务 A ----------
+# ---------------------------------------------------------------- Task A ----------
 def run_subtype(views=("rest", "walk"), smoke=0):
     reg_idx, reg_names = m31.build_region_index()
     n_r = len(reg_names)
@@ -238,7 +238,7 @@ def run_subtype(views=("rest", "walk"), smoke=0):
         subs = subs[:smoke]
     n = len(subs)
     yv = np.array([ymap[s] for s in subs])
-    logger.info(f"[任务A] PIGD vs TD  LOSO n={n}  (PIGD={int((yv == 0).sum())}, TD={int((yv == 1).sum())})")
+    logger.info(f"[Task A] PIGD vs TD  LOSO n={n}  (PIGD={int((yv == 0).sum())}, TD={int((yv == 1).sum())})")
 
     clin = clinical_matrix(subs)
     rows = []
@@ -299,7 +299,7 @@ def run_subtype(views=("rest", "walk"), smoke=0):
                          "CI95": f"[{lo:.3f},{hi:.3f}]"})
             logger.info(f"  [{cond}] {name:<13} AUC={a:.4f} [{lo:.3f},{hi:.3f}]")
 
-        # 与最强谱基线的配对比较（非劣检验）
+        # Paired comparison with the strongest spectral baseline (non-inferiority test)
         for ref in ("Spectral30", "Spectral120"):
             for tgt in ("MAST15", "MicroDyn11", "Ens30_MAST"):
                 if tgt == ref:
@@ -308,7 +308,7 @@ def run_subtype(views=("rest", "walk"), smoke=0):
                 rec.update(paired(yv, fams[tgt], fams[ref], f"{tgt} vs {ref}"))
                 rows.append(rec)
 
-    # 临床基线与 EEG⊕临床（同一 LOSO-LR，被试级特征，与条件无关）
+    # Clinical baseline and EEG + clinical (same LOSO-LR, participant-level features, condition-independent)
     ytr_all = yv
     sc_clin = np.full(n, np.nan)
     for te in range(n):
@@ -321,7 +321,7 @@ def run_subtype(views=("rest", "walk"), smoke=0):
     pd.DataFrame({"participant_id": subs, "y": yv, "Clinical8": sc_clin}) \
         .to_csv(OUT / "oof_sub_clinical.csv", index=False)
 
-    # rest vs walk 条件效应（同被试配对）
+    # rest vs walk condition effect (paired within participant)
     o_r = pd.read_csv(OUT / "oof_sub_rest.csv")
     o_w = pd.read_csv(OUT / "oof_sub_walk.csv")
     for f in ("Spectral120", "Spectral30", "MAST15", "MicroDyn11"):
@@ -335,9 +335,9 @@ def run_subtype(views=("rest", "walk"), smoke=0):
     return df
 
 
-# ---------------------------------------------------------------- 任务 B ----------
+# ---------------------------------------------------------------- Task B ----------
 def run_hcpd(smoke=0):
-    """HC vs PD：rest / walk / rest⊕walk / walk−rest 差分，同一 LOSO-LR 协议。"""
+    """HC vs PD: rest / walk / rest-and-walk fusion / walk-minus-rest difference, same LOSO-LR protocol."""
     reg_idx, reg_names = m31.build_region_index()
     n_r = len(reg_names)
     ymap = load_hcpd_labels()
@@ -354,7 +354,7 @@ def run_hcpd(smoke=0):
         subs = subs[:smoke]
     n = len(subs)
     yv = np.array([ymap[s] for s in subs])
-    logger.info(f"[任务B] HC vs PD  LOSO n={n}  (PD={int((yv == 1).sum())}, HC={int((yv == 0).sum())})")
+    logger.info(f"[Task B] HC vs PD  LOSO n={n}  (PD={int((yv == 1).sum())}, HC={int((yv == 0).sum())})")
 
     views = {"S120_rest": ("rest", "s120"), "S30_rest": ("rest", "s30"),
              "S120_walk": ("walk", "s120"), "S30_walk": ("walk", "s30"),
@@ -362,7 +362,7 @@ def run_hcpd(smoke=0):
              "S30_diff": ("diff", "s30"), "S120_diff": ("diff", "s120")}
     store = {k: np.full(n, np.nan) for k in views}
 
-    # ---- 静息/行走单条件（MAST/动态需要折内模板） ----
+    # ---- Single conditions rest / walk (MAST / dynamics need fold-internal templates) ----
     for cond in ("rest", "walk"):
         r2._CACHE.clear()
         for s in subs:
@@ -401,7 +401,7 @@ def run_hcpd(smoke=0):
         views[f"MAST15_{cond}"] = (cond, "mast")
         views[f"MicroDyn11_{cond}"] = (cond, "dyn")
 
-    # ---- 特征级融合（rest⊕walk）与差分视图：无需模板，纯被试级 ----
+    # ---- Feature-level fusion (rest and walk) and the difference view: no templates needed, purely participant-level ----
     for te in range(n):
         tr = [i for i in range(n) if i != te]
         for dim, tag in (("s30", rel30), ("s120", slice(None))):
@@ -426,7 +426,7 @@ def run_hcpd(smoke=0):
                      "CI95": f"[{lo:.3f},{hi:.3f}]"})
         logger.info(f"  {name:<16} AUC={a:.4f} [{lo:.3f},{hi:.3f}]")
 
-    # 关键配对：walk vs rest（同被试）、concat vs walk、concat vs rest
+    # Key pairings: walk vs rest (same participants), concat vs walk, concat vs rest
     pairs = [("S120_walk", "S120_rest"), ("S30_walk", "S30_rest"),
              ("MAST15_walk", "MAST15_rest"), ("MicroDyn11_walk", "MicroDyn11_rest"),
              ("S30_concat", "S30_walk"), ("S30_concat", "S30_rest"),
@@ -443,9 +443,9 @@ def run_hcpd(smoke=0):
     return df
 
 
-# ---------------------------------------------------------------- 分层 ----------
+# ---------------------------------------------------------------- Subgroups ----------
 def run_subgroups():
-    """UPDRS-III / 性别 / 年龄 / LEDD 分层 AUC（LOSO OOF，描述性，不重训模型）。"""
+    """Stratified AUC by UPDRS-III / sex / age / LEDD (LOSO out-of-fold, descriptive, no retraining)."""
     par = pd.read_csv(CLEAN_DATA_DIR / "participants_clean.tsv", sep="\t") \
         .set_index("participant_id")
     rows = []
@@ -486,7 +486,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--task", choices=["sub", "hcpd", "all"], default="all")
     ap.add_argument("--smoke", type=int, default=0,
-                    help="只取前 N 名被试，用于快速自检（结果不可用于正文）")
+                    help="use only the first N participants for a quick self-check (results not for the manuscript)")
     args = ap.parse_args()
     if args.task in ("sub", "all"):
         run_subtype(smoke=args.smoke)

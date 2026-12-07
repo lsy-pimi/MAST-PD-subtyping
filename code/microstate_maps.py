@@ -1,20 +1,20 @@
 """
-microstate_maps.py — 为微状态分析准备窗口级数据
+microstate_maps.py - Prepare window-level data for the microstate analysis
 
-对每个被试、每个条件：
-  1. 读清洗后的窗口 EEG (n_win, 60 ch, 768 @128 Hz)
-  2. 带通到 1–20 Hz（微状态分析的常用频带）
-  3. 计算 GFP，在 GFP 峰值处提取地形图 maps（供 fold 内聚类用）
-  4. 缓存下采样 + float32 的窗口数据（供 backfitting 用）
+For each participant and condition:
+  1. Read the cleaned windowed EEG (n_win, 60 ch, 768 samples at 128 Hz)
+  2. Band-pass to 1-20 Hz (the usual band for microstate analysis)
+  3. Compute the GFP and extract maps at the GFP peaks (for clustering inside the training fold)
+  4. Cache the downsampled float32 window data (for back-fitting)
 
-★ 与谱特征保持完全一致的处理方式：同样的窗口、同样的被试内平均，
-  只换特征 —— 这样 2×2 对比才公平。
+* The processing is identical to that of the spectral features: the same windows and the same
+  within-participant averaging; only the feature type changes, so that the 2 x 2 comparison is fair.
 
-★ 防泄漏：本脚本**只做特征提取，不做聚类**。微状态模板在每个训练折内
-  单独学习（见 28_），绝不预先在全体被试上聚类（Meng/Nobukawa 都是在
-  pooled 数据上做的，那对组间比较是乐观的）。
+* Leakage control: this script **only extracts features and never clusters**. Microstate templates are
+  learned separately inside each training fold (see microstate_lib.py) and never on all participants
+  pooled together (clustering on pooled data, as in Meng or Nobukawa, is optimistic for group comparisons).
 
-用法:
+Usage:
     python microstate_maps.py [--max_windows 60] [--band 1 20] [--limit 0]
 """
 import argparse
@@ -33,8 +33,8 @@ CACHE = CLEAN_DATA_DIR / "participant_cache"
 OUT = CLEAN_DATA_DIR / "microstate_cache"
 OUT.mkdir(parents=True, exist_ok=True)
 
-TARGET_SF = 64          # 微状态典型持续 60–120 ms，64 Hz 足够
-MAX_MAPS = 600          # 每被试每条件用于聚类的峰值地形图上限
+TARGET_SF = 64          # microstates typically last 60-120 ms; 64 Hz is sufficient
+MAX_MAPS = 600          # maximum number of peak maps per participant and condition used for clustering
 
 
 def bandpass(x, sf, lo, hi, order=4):
@@ -42,12 +42,12 @@ def bandpass(x, sf, lo, hi, order=4):
     return sosfiltfilt(sos, x, axis=-1)
 
 
-# ---------- 通道补齐 ----------
+# ---------- Channel completion ----------
 _ALL60, _INFO = None, None
 
 
 def init_montage():
-    """统一的 60 通道顺序 + 标准蒙太奇（MNE）。"""
+    """A common 60-channel order and standard montage (MNE)."""
     global _ALL60, _INFO
     if _ALL60 is not None:
         return
@@ -59,15 +59,15 @@ def init_montage():
 
 
 def complete_channels(X, avail):
-    """把 (C_sub, W, T) 补到统一 60 通道；缺失通道用球面插值补齐。
+    """Complete (C_sub, W, T) to the common 60 channels; missing channels are filled by spherical interpolation.
 
-    微状态分析要求地形图维度一致，而各被试被剔除的坏通道不同
-    （87 人队列的全共同通道只有 6 个），所以必须补齐。
-    插值权重与数据无关，故拼接窗口后一次性插值，代价很小。
+    Microstate analysis requires maps of identical dimension, but the bad channels removed differ
+    across participants (only 6 channels are common to the whole 87-participant cohort), so completion is necessary.
+    The interpolation weights do not depend on the data, so the windows are concatenated and interpolated once at negligible cost.
     """
     import mne
     init_montage()
-    W, C, T = X.shape            # 注意：窗口在前，形如 (W, C, T)
+    W, C, T = X.shape            # note: windows come first, shape (W, C, T)
     flat = X.transpose(1, 0, 2).reshape(C, W * T)
     full = np.zeros((len(_ALL60), W * T), dtype=float)
     for i, ch in enumerate(avail):
@@ -88,7 +88,7 @@ def gfp(X):
 
 
 def peak_maps(X, sf, min_dist_ms=10):
-    """在 GFP 局部峰值处提取归一化地形图。"""
+    """Extract normalised maps at local GFP peaks."""
     g = gfp(X)
     idx = np.where((g[1:-1] > g[:-2]) & (g[1:-1] >= g[2:]))[0] + 1
     min_d = max(1, int(min_dist_ms / 1000.0 * sf))
@@ -99,10 +99,10 @@ def peak_maps(X, sf, min_dist_ms=10):
     if not sel:
         return np.zeros((0, X.shape[0]), dtype=np.float32)
     M = X[:, sel].T                                    # (n, C)
-    M -= M.mean(axis=1, keepdims=True)                 # 确保平均参考
+    M -= M.mean(axis=1, keepdims=True)                 # enforce the average reference
     nrm = np.linalg.norm(M, axis=1, keepdims=True)
     M = M / np.maximum(nrm, 1e-12)
-    if len(M) > MAX_MAPS:                              # 均匀抽样，控制聚类规模
+    if len(M) > MAX_MAPS:                              # uniform subsampling to bound the clustering size
         pick = np.linspace(0, len(M) - 1, MAX_MAPS).astype(int)
         M = M[pick]
     return M.astype(np.float32)
@@ -125,7 +125,7 @@ def main():
     pids = sorted([p.name for p in CACHE.iterdir() if p.is_dir()])
     if args.limit:
         pids = pids[:args.limit]
-    logger.info(f"被试数 {len(pids)}")
+    logger.info(f"Number of participants {len(pids)}")
 
     lo, hi = args.band
     sf_in = 128
@@ -151,14 +151,14 @@ def main():
                 continue
             if avail is not None and len(avail) < 60:
                 try:
-                    X = complete_channels(X, avail)    # 补齐到统一 60 通道
+                    X = complete_channels(X, avail)    # complete to the common 60 channels
                 except Exception as e:
-                    logger.warning(f"  {pid}/{cond} 补齐失败({e})，"
-                                   f"X={X.shape} avail={len(avail)}，跳过")
+                    logger.warning(f"  {pid}/{cond}: channel completion failed ({e}), "
+                                   f"X={X.shape} avail={len(avail)}, skipped")
                     continue
-            # 1–20 Hz 带通（在原采样率上做，避免混叠后再滤波失真）
+            # 1-20 Hz band-pass (applied at the original sampling rate to avoid filter distortion after aliasing)
             Xf = bandpass(X, sf_in, lo, hi)
-            # 下采样 128 -> 64
+            # Downsample 128 -> 64
             Xd = resample_poly(Xf, 1, ds, axis=-1).astype(np.float32)
             maps = []
             for w in range(Xd.shape[0]):
@@ -173,8 +173,8 @@ def main():
         np.savez_compressed(str(out_f), **payload)
         n_ok += 1
         if i % 20 == 0 or i == len(pids):
-            logger.info(f"  {i}/{len(pids)}  已完成 {n_ok}")
-    logger.info(f"\n完成：{n_ok} 名被试，缓存目录 {OUT}")
+            logger.info(f"  {i}/{len(pids)}  done {n_ok}")
+    logger.info(f"\nFinished: {n_ok} participants, cache folder {OUT}")
 
 
 if __name__ == "__main__":

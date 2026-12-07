@@ -1,35 +1,35 @@
 # -*- coding: utf-8 -*-
 """
-robustness.py — 新立论（条件 × 任务交互）投稿前的三项稳健性检验
+robustness.py - Three robustness checks before submitting the new main claim (condition x task interaction)
 
-背景：主协议已定为 LOSO + balanced L2-LR（loso_main.py）。落盘数字显示
-  任务A PIGD vs TD : Spectral120  rest 0.482 -> walk 0.701  (+0.219, p=0.0012)
-  任务B HC vs PD   : Spectral120  rest 0.739 -> walk 0.706  (-0.033, p=0.60)
-即"最优条件随任务反转"。这条是新的立论主轴，因此必须堵住三个可预见的审稿质疑：
+Background: the main protocol is LOSO + balanced L2-LR (loso_main.py). The stored numbers show
+  Task A, PIGD vs TD : Spectral120  rest 0.482 -> walk 0.701  (+0.219, p = 0.0012)
+  Task B, HC vs PD   : Spectral120  rest 0.739 -> walk 0.706  (-0.033, p = 0.60)
+i.e. the best condition reverses with the task. This is the new backbone of the argument, so three predictable reviewer objections have to be closed:
 
-  ① stab   rest=0.482 低于随机，会不会只是 120 维小样本下 LR 的噪声/正则敏感？
-           -> C 网格 × 多种子 × 标签置换检验（同一 LOSO 协议）
-  ② win    walk 窗数 2~297、15 人 |rest-walk|>10，条件增益会不会是数据量差异？
-           -> 窗数匹配子样本重跑 + 分数与窗数的 Spearman 相关
-  ③ ladder 交互是否只在严格协议下成立？
-           -> 同一批特征的三级协议阶梯：窗级随机划分(有泄漏) / 被试级5折 / LOSO
+  (1) stab: rest = 0.482 is below chance; is this just noise or regularisation sensitivity of an LR fitted on 120 features
+           and few participants?  -> C grid x several seeds x label-permutation test (same LOSO protocol)
+  (2) win: the number of walk windows ranges from 2 to 297 and 15 participants differ by more than 10 windows between
+           conditions; is the condition gain due to the amount of data?  -> window-count-matched subsampling + Spearman correlation of score and window count
+  (3) ladder: does the interaction hold only under the strict protocol?
+           -> three-level protocol ladder on the same features: window-level random split (leaky) / participant-level 5-fold / LOSO
 
-只使用被试级谱特征（Spectral120 / Spectral30），不含 MAST/微状态动态：
-这两族不需要折内模板，计算便宜且正是承载交互结论的特征族。
-③ 的窗级特征由 features 的同一套提取函数逐窗产出，并自检"跨窗均值
-== 已落盘的 subjects 级特征行"，保证三级阶梯用的是完全相同的特征定义。
+Only participant-level spectral features are used (Spectral120 / Spectral30), without MAST or microstate dynamics:
+these two families need no fold-internal templates, are cheap to compute and are exactly the families carrying the interaction.
+For (3) the window-level features are produced by the same extraction functions as in features.py, with a self-check that the mean
+across windows equals the stored participant-level feature row, so that all three tiers use an identical feature definition.
 
-输出：06_结果_nomuscle/robustness/
-  stab_Cgrid.csv      ① C × seed × 任务 × 条件 × 特征族 的 LOSO AUC
-  stab_perm.csv       ① 置换检验：观测 AUC、置换零分布分位、双侧 p
-  win_subject.tsv     ② 每被试窗数 + OOF 分数（合并表，可复查）
-  win_subset.csv      ② 各匹配子样本的 LOSO AUC 与 walk−rest 配对检验
-  ladder.csv          ③ 三级协议阶梯 AUC
-用法：
-  python robustness.py                      # 三项全跑
-  python robustness.py --part stab,win      # 只跑其中两项
-  python robustness.py --perm 100           # 减少置换次数（默认 200）
-  python robustness.py --rebuild-wfeat      # 强制重算窗级特征缓存
+Output: results_nomuscle/robustness/
+  stab_Cgrid.csv      (1) LOSO AUC for each C x seed x task x condition x feature family
+  stab_perm.csv       (1) permutation test: observed AUC, quantile in the permutation null distribution, two-sided p
+  win_subject.tsv     (2) window count and out-of-fold score per participant (merged table, for checking)
+  win_subset.csv      (2) LOSO AUC of each matched subsample and the paired walk-minus-rest test
+  ladder.csv          (3) AUC of the three-level protocol ladder
+Usage:
+  python robustness.py                      # run all three
+  python robustness.py --part stab,win      # run only two of them
+  python robustness.py --perm 100           # fewer permutations (default 200)
+  python robustness.py --rebuild-wfeat      # force recomputation of the window-level feature cache
 """
 import os
 
@@ -71,8 +71,8 @@ def _load(name):
     return mod
 
 
-d02 = _load("features.py")     # 逐窗特征函数 / load_participant_cache / to_microvolt
-m31 = _load("microstate_lib.py")  # load_labels（PIGD/TD）
+d02 = _load("features.py")     # window-level feature functions / load_participant_cache / to_microvolt
+m31 = _load("microstate_lib.py")  # load_labels (PIGD/TD)
 r2 = _load("loso_lib.py")            # rel30_cols / delong / boot_delta_auc
 
 logger = setup_logger("robustness")
@@ -90,14 +90,14 @@ SF = 64
 rng = np.random.default_rng(SEED)
 
 
-# ---------------------------------------------------------------- 数据 ----------
+# ---------------------------------------------------------------- Data ----------
 def load_features(cond):
     df = pd.read_csv(FE / f"features_{cond}.tsv", sep="\t").set_index("participant_id")
     return {pid: df.loc[pid].values.astype(float) for pid in df.index}, list(df.columns)
 
 
 def tasks(smoke=0):
-    """两个任务的被试集与标签，取法与 loso_main 完全一致。"""
+    """Participant sets and labels of the two tasks, selected exactly as in loso_main."""
     sp_r, cols = load_features("rest")
     sp_w, _ = load_features("walk")
     ymap_sub = m31.load_labels()
@@ -120,12 +120,12 @@ def rel30():
 
 
 def loso_score(X, y, C=1.0, seed=SEED):
-    """被试级留一 -> 每人一个 out-of-fold 概率（折内拟合 RobustScaler，与主协议一致）。"""
+    """Participant-level leave-one-out -> one out-of-fold probability per participant (RobustScaler fitted inside the fold, as in the main protocol)."""
     n = len(y)
     s = np.full(n, np.nan)
     for te in range(n):
         tr = [i for i in range(n) if i != te]
-        if len(np.unique(y[tr])) < 2:          # 训练折单类（小样本冒烟时会发生），该折不计
+        if len(np.unique(y[tr])) < 2:          # single class in the training fold (happens in small smoke tests); fold not counted
             continue
         sc = RobustScaler().fit(X[tr])
         clf = LogisticRegression(penalty="l2", C=C, class_weight="balanced",
@@ -143,7 +143,7 @@ def auc(scr, y):
     return float(roc_auc_score(np.asarray(y)[ok], np.asarray(scr)[ok]))
 
 
-# ---------------------------------------------------------------- ① stab ----------
+# ---------------------------------------------------------------- (1) stab ----------
 def part_stab(perm_n, smoke=0):
     tasks_map, sp_r, sp_w, _ = tasks(smoke)
     C_GRID = [0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0]
@@ -153,7 +153,7 @@ def part_stab(perm_n, smoke=0):
     rows, prows = [], []
     for tname, (subs, y) in tasks_map.items():
         if len(np.unique(y)) < 2:
-            logger.warning(f"  [{tname}] 标签单一类别，跳过")
+            logger.warning(f"  [{tname}] only one class in the labels, skipped")
             continue
         for cond, sp in (("rest", sp_r), ("walk", sp_w)):
             X_all = np.array([sp[s] for s in subs])
@@ -174,7 +174,7 @@ def part_stab(perm_n, smoke=0):
                                  "axis": "seed", "level": sd, "seed": sd,
                                  "n": len(y), "AUC": round(auc(s, y), 4)})
 
-                # 置换检验：打乱标签重跑同一 LOSO 协议
+                # Permutation test: shuffle the labels and rerun the same LOSO protocol
                 s_obs = loso_score(X, y, C=1.0)
                 a_obs = auc(s_obs, y)
                 null = np.empty(perm_n)
@@ -201,7 +201,7 @@ def part_stab(perm_n, smoke=0):
     logger.info("\n" + pd.DataFrame(prows).to_string(index=False))
 
 
-# ---------------------------------------------------------------- ② win -------
+# ---------------------------------------------------------------- (2) win -------
 def load_win_counts():
     return pd.read_csv(QC_DIR / "window_counts.tsv", sep="\t").set_index("participant_id")
 
@@ -221,7 +221,7 @@ def part_win(smoke=0):
         d = n_w - n_r
         rt = n_r / np.maximum(n_w, 1)
 
-        # 每被试：窗数 + 两个条件下的 OOF 分数（供复查与作图）
+        # Per participant: window count + out-of-fold score in both conditions (for checking and plotting)
         sco = {}
         for fname, tag in fams.items():
             for cond, sp in (("rest", sp_r), ("walk", sp_w)):
@@ -260,7 +260,7 @@ def part_win(smoke=0):
                              "CI95": f"[{lo:.3f},{hi:.3f}]", "DeLong_p": round(float(p), 4),
                              "median_n_rest": float(np.median(n_r[m])),
                              "median_n_walk": float(np.median(n_w[m]))})
-            # 分数与窗数的 Spearman（是否"窗越多分越高"）
+            # Spearman correlation of score and window count (do more windows give higher scores?)
             for cond, key in (("rest", f"{fname}_rest"), ("walk", f"{fname}_walk")):
                 rho, pv = spearmanr(n_r if cond == "rest" else n_w, sco[(fname, cond)])
                 rows.append({"task": tname, "family": fname, "subset": f"spearman_{cond}_windows",
@@ -273,12 +273,12 @@ def part_win(smoke=0):
                 .to_string(index=False))
 
 
-# ---------------------------------------------------------------- ③ ladder ----
+# ---------------------------------------------------------------- (3) ladder ----
 def _wfeat_one(args):
-    """工作进程：算一名被试一个条件的逐窗 120 维特征并落缓存。
+    """Worker process: compute the 120 window-level features of one participant and condition and cache them.
 
-    逐窗特征完全复用 features 的提取函数（不重写），因为阶梯三级必须
-    建立在完全相同的特征定义上，否则三级之间不可比。
+    The window-level features reuse the extraction functions of features.py (not rewritten), because the three tiers of the ladder
+    must rest on exactly the same feature definition; otherwise the tiers are not comparable.
     """
     sub, cond, rebuild = args
     cache = WF / f"{sub}_{cond}.npz"
@@ -304,7 +304,7 @@ def _wfeat_one(args):
 
 
 def ensure_wfeat(pairs, rebuild=False, jobs=1):
-    """先把所有需要的窗级特征缓存备齐（可多进程；不涉 KMeans，不影响线程钉死的可复现性）。"""
+    """Prepare all required window-level feature caches first (multi-processing allowed; no KMeans involved, so thread pinning and reproducibility are unaffected)."""
     todo = [(s, c, rebuild) for (s, c) in pairs]
     if jobs <= 1:
         return [_wfeat_one(t) for t in todo]
@@ -313,7 +313,7 @@ def ensure_wfeat(pairs, rebuild=False, jobs=1):
 
 
 def load_wfeat(sub, cond, subj, tol=1e-4):
-    """读缓存并自检：跳窗均值必须等于已落盘的被试级特征行。"""
+    """Read the caches and self-check: the mean over windows must equal the stored participant-level feature row."""
     cache = WF / f"{sub}_{cond}.npz"
     if not cache.exists():
         return None
@@ -321,7 +321,7 @@ def load_wfeat(sub, cond, subj, tol=1e-4):
     m = W.mean(axis=0)
     if not np.allclose(m, subj, rtol=tol, atol=1e-8):
         bad = int(np.argmax(np.abs(m - subj) / (np.abs(subj) + 1e-12)))
-        logger.warning(f"  窗级均值≠被试级特征 {sub}/{cond} 列{bad} "
+        logger.warning(f"  window-level mean != participant-level feature for {sub}/{cond}, columns {bad} "
                        f"{m[bad]:.6g} vs {subj[bad]:.6g}")
     return W
 
@@ -335,24 +335,24 @@ def _fit_fold(Xtr, ytr, Xte):
 
 
 def part_ladder(rebuild, smoke=0, jobs=1):
-    """窗级(泄漏) / 被试级5折 / LOSO 三级：同一批特征、同一分类器、只差划分单位。"""
+    """Three tiers, window-level (leaky) / participant-level 5-fold / LOSO: same features, same classifier, only the unit of splitting differs."""
     tasks_map, sp_r, sp_w, _cols = tasks(smoke)
     fams = {"Spectral120": slice(None), "Spectral30": rel30()}
 
     pairs = sorted({(s, c) for subs, _ in tasks_map.values()
                     for s in subs for c in ("rest", "walk")})
-    logger.info(f"  窗级特征需求 {len(pairs)} 个 (被试,条件)，jobs={jobs}")
+    logger.info(f"  window-level features needed for {len(pairs)} (participant, condition) pairs, jobs={jobs}")
     t0 = time.time()
     res = ensure_wfeat(pairs, rebuild, jobs)
     built = sum(1 for r in res if r[2] == "built")
     miss = [r[:2] for r in res if r[2] == "missing"]
-    logger.info(f"  窗级特征就绪：新建 {built}，命中缓存 {len(res) - built - len(miss)}，"
-                f"缺失 {len(miss)} {miss[:5]}，耗时 {time.time() - t0:.0f}s")
+    logger.info(f"  window-level features ready: {built} built, {len(res) - built - len(miss)} cached, "
+                f"{len(miss)} missing {miss[:5]}, {time.time() - t0:.0f}s")
 
     rows = []
     for tname, (subs, y) in tasks_map.items():
         if len(np.unique(y)) < 2:
-            logger.warning(f"  [{tname}] 标签单一类别，跳过")
+            logger.warning(f"  [{tname}] only one class in the labels, skipped")
             continue
         ymap = dict(zip(subs, y))
         for cond, sp in (("rest", sp_r), ("walk", sp_w)):
@@ -362,12 +362,12 @@ def part_ladder(rebuild, smoke=0, jobs=1):
                 if W is not None:
                     per_sub[s] = W
             if len(per_sub) < 10:
-                logger.warning(f"  [{tname}/{cond}] 可用被试 {len(per_sub)}，跳过")
+                logger.warning(f"  [{tname}/{cond}] {len(per_sub)} usable participants, skipped")
                 continue
             names = list(per_sub)
             sub_y = np.array([ymap[s] for s in names])
             for fname, tag in fams.items():
-                # ---- tier W：把窗当独立样本随机五折（同一被试的窗会同时出现在训练与测试侧）----
+                # ---- Tier W: windows treated as independent samples in a random five-fold split (windows of one participant appear on both sides) ----
                 Xw = np.vstack([per_sub[s][:, tag] for s in names])
                 yw = np.concatenate([np.full(len(per_sub[s]), ymap[s]) for s in names])
                 owner = np.concatenate([np.full(len(per_sub[s]), i) for i, s in enumerate(names)])
@@ -380,7 +380,7 @@ def part_ladder(rebuild, smoke=0, jobs=1):
                              "n_subjects": len(names), "AUC": round(auc(oof, yw), 4),
                              "AUC_subject_averaged": round(auc(sub_mean, sub_y), 4)})
 
-                # ---- tier S5 / LOSO：被试级特征 ----
+                # ---- Tiers S5 / LOSO: participant-level features ----
                 Xs = np.array([sp[s] for s in names])[:, tag]
                 oof5 = np.full(len(sub_y), np.nan)
                 for tr, te in StratifiedKFold(5, shuffle=True, random_state=SEED).split(Xs, sub_y):
@@ -394,21 +394,21 @@ def part_ladder(rebuild, smoke=0, jobs=1):
                              "n_subjects": len(sub_y),
                              "AUC": round(auc(loso_score(Xs, sub_y), sub_y), 4),
                              "AUC_subject_averaged": ""})
-                logger.info(f"  [{tname}/{cond}/{fname}] 三级阶梯完成（n_sub={len(names)}）")
+                logger.info(f"  [{tname}/{cond}/{fname}] three-tier ladder done (n_sub={len(names)})")
     df = pd.DataFrame(rows)
     df.to_csv(OUT / "ladder.csv", index=False)
     logger.info("\n" + df.to_string(index=False))
 
 
-# ------------------------------------------------------------- ④ equalize ----
+# ------------------------------------------------------------- (4) equalize ----
 def part_equalize(smoke=0, draws=20):
-    """④ 窗数等量化：不删被试，把两个条件的窗数统一抽到同一个 k 再重算被试级特征。
+    """(4) Window-count equalisation: no participant is dropped; the window counts of both conditions are subsampled to a common k and the participant-level features are recomputed.
 
-    ② 的删人法（|n_walk-n_rest|<=5）会一次性剔掉 15 名窗数极端者，而他们的 OOF
-    分数是 0.0000/0.9994 这类极端值 —— 也就是说条件效应可能只是极少数不稳定
-    特征向量造成的。删人不是回答这个问题的好办法（会把信号和噪声一起删掉），
-    因此这里改成直接消除平均深度的差异：每人每个条件都随机抽 k 个窗取均值，
-    重复多次看条件差的分布。k 取 ≤ min(n_rest, n_walk) 才是公平的。
+    Dropping participants in (2) (|n_walk - n_rest| <= 5) removes the 15 participants with extreme window counts, whose out-of-fold
+    scores are extreme values such as 0.0000 / 0.9994, i.e. the condition effect could be produced by a few unstable
+    feature vectors. Dropping is not a good way to answer this question (it removes signal and noise together),
+    so the difference in averaging depth is removed directly instead: k windows are drawn at random per participant and condition and averaged,
+    and this is repeated many times to obtain the distribution of the condition difference. k <= min(n_rest, n_walk) is the fair choice.
     """
     tasks_map, sp_r, sp_w, _cols = tasks(smoke)
     fams = {"Spectral120": slice(None), "Spectral30": rel30()}
@@ -469,19 +469,19 @@ def main():
     ap.add_argument("--perm", type=int, default=200)
     ap.add_argument("--rebuild-wfeat", action="store_true")
     ap.add_argument("--smoke", type=int, default=0,
-                    help="只取前 N 名被试（冒烟测试，不作为正式数字）")
+                    help="use only the first N participants (smoke test, not for the reported numbers)")
     ap.add_argument("--jobs", type=int, default=0,
-                    help="窗级特征提取的进程数（0=自动取 CPU 数的一半）")
+                    help="number of processes for window-level feature extraction (0 = half the CPU count)")
     a = ap.parse_args()
     parts = [x.strip() for x in a.part.split(",")]
     if a.smoke:
-        # 冒烟产物单独存放，绝不覆盖正式数字
+        # smoke-test output is stored separately and never overwrites the reported numbers
         globals()["OUT"] = OUT / f"smoke_n{a.smoke}"
         OUT.mkdir(parents=True, exist_ok=True)
     jobs = a.jobs or max(1, (os.cpu_count() or 2) // 2)
     logger.info("=" * 66)
-    logger.info(f"robustness 部件={parts} 置换={a.perm} smoke={a.smoke} jobs={jobs} "
-                f"线程钉死={os.environ.get('OMP_NUM_THREADS') == '1'}")
+    logger.info(f"robustness parts={parts} permutations={a.perm} smoke={a.smoke} jobs={jobs} "
+                f"threads pinned={os.environ.get('OMP_NUM_THREADS') == '1'}")
     if "stab" in parts:
         part_stab(a.perm, a.smoke)
     if "win" in parts:
@@ -490,7 +490,7 @@ def main():
         part_ladder(a.rebuild_wfeat, a.smoke, jobs)
     if "eq" in parts:
         part_equalize(a.smoke)
-    logger.info(f"落盘：{OUT}")
+    logger.info(f"Output written to: {OUT}")
 
 
 if __name__ == "__main__":

@@ -1,46 +1,46 @@
 """
-config.py — NeuroAtten-PD 复现项目共享配置
+config.py - Shared configuration for the NeuroAtten-PD replication project
 
-论文: Attention-Guided Rest-Walk EEG Modeling for Parkinson's Disease
+Paper: Attention-Guided Rest-Walk EEG Modeling for Parkinson's Disease
       Classification Using CNN Features and Transformer Encoding
-期刊: Appl. Sci. 2026, 16, 8376
+Journal: Appl. Sci. 2026, 16, 8376
 """
 import os
 from pathlib import Path
 
 # ============================================================
-# 路径配置
+# Paths
 # ============================================================
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 # ============================================================
-# 实验隔离开关 (2026-10-07 新增)
+# Experiment isolation switch (added 2026-10-07)
 # ============================================================
-# 背景: baseline = 2026-09-11 那一轮全量复现的产物, 保存在原始目录下
-#       (03_数据/清洗数据/ds00007526 与 06_结果), 必须完整保留才能做 A/B 对照。
+# Background: "baseline" is the full run of 2026-09-11, stored in the unsuffixed folders
+#       (data/clean/ds00007526 and results); it must stay intact for A/B comparison.
 #
-# 规则: 需要**落盘**的目录按 RUN_TAG 加后缀; 只读目录不加。
-#   RUN_TAG = "" / "baseline" / "original" -> 用原始目录 (读写 baseline 产物)
-#   RUN_TAG = "nomuscle"                   -> 读写 *_nomuscle 目录
+# Rule: folders that are *written* get the RUN_TAG suffix; read-only folders do not.
+#   RUN_TAG = "" / "baseline" / "original" -> unsuffixed folders (read/write baseline output)
+#   RUN_TAG = "nomuscle"                   -> read/write *_nomuscle folders
 #
-# 要看 baseline 结果就把 RUN_TAG 改成 "baseline";
-# 跑修复后的新管线就用当前值。两者互不覆盖。
+# Set RUN_TAG to "baseline" to inspect the baseline results;
+# keep the current value to run the corrected pipeline. The two never overwrite each other.
 RUN_TAG = "nomuscle"
 
 
 def _isolated(p: Path) -> Path:
-    """给落盘目录加实验标签后缀。"""
+    """Append the experiment tag to a folder that is written to."""
     if RUN_TAG in (None, "", "baseline", "original"):
         return p
     return p.with_name(f"{p.name}_{RUN_TAG}")
 
 
-# --- 只读 (不隔离) ---
+# --- Read-only (not isolated) ---
 RAW_DATA_DIR   = PROJECT_ROOT / "data" / "raw" / "ds00007526"
 CODE_DIR       = PROJECT_ROOT / "code"
-LOG_DIR        = PROJECT_ROOT / "logs"          # 文件名带时间戳, 无需隔离
+LOG_DIR        = PROJECT_ROOT / "logs"          # file names carry a time stamp, no isolation needed
 
-# --- 落盘 (隔离) ---
+# --- Written (isolated) ---
 CLEAN_DATA_DIR = _isolated(PROJECT_ROOT / "data" / "clean" / "ds00007526")
 RESULT_DIR     = _isolated(PROJECT_ROOT / "results")
 
@@ -60,10 +60,10 @@ for d in [LOG_DIR, RESULT_DIR, CACHE_DIR, FEATURES_DIR, CV_SPLITS_DIR, QC_DIR,
     d.mkdir(parents=True, exist_ok=True)
 
 # ============================================================
-# MultimodalFoG 数据集 (窗口级 FOG/Non-FOG 二分类) 独立配置
+# Separate configuration for the MultimodalFoG dataset (window-level FOG / non-FOG classification)
 # ============================================================
-# 设计: 与 PDEEG 完全隔离, 输出落在 03_数据/清洗数据/MultimodalFoG 与
-#       06_结果/MultimodalFoG, 绝不复用/覆盖 PDEEG 的目录与结果。
+# Design: fully isolated from the PD EEG data; output goes to data/clean/MultimodalFoG and
+#       results_nomuscle/MultimodalFoG and never reuses or overwrites PD EEG folders or results.
 FOG_RAW_DATA_DIR   = PROJECT_ROOT / "data" / "raw" / "MultimodalFoG"
 FOG_CLEAN_DATA_DIR = PROJECT_ROOT / "data" / "clean" / "MultimodalFoG"
 
@@ -78,33 +78,33 @@ FOG_METRICS_DIR = FOG_RESULT_DIR / "metrics"
 FOG_FIGURES_DIR = FOG_RESULT_DIR / "figures"
 FOG_PRED_DIR    = FOG_RESULT_DIR / "predictions"
 
-FOG_TF_DIR      = FOG_CLEAN_DATA_DIR / "timefreq"      # 时频图张量
-FOG_CNN_MODEL_DIR = FOG_RESULT_DIR / "cnn_models"      # 2D CNN 权重
+FOG_TF_DIR      = FOG_CLEAN_DATA_DIR / "timefreq"      # time-frequency image tensors
+FOG_CNN_MODEL_DIR = FOG_RESULT_DIR / "cnn_models"      # 2D CNN weights
 FOG_CNN_METRICS_DIR = FOG_RESULT_DIR / "cnn_metrics"
 FOG_CNN_PRED_DIR = FOG_RESULT_DIR / "cnn_predictions"
 
-FOG_SLIDE_DIR   = FOG_CLEAN_DATA_DIR / "sliding_cache"  # 滑窗重叠增强缓存
-FOG_SLIDE_RESULT_DIR = FOG_RESULT_DIR / "sliding"        # 滑窗增强实验结果
+FOG_SLIDE_DIR   = FOG_CLEAN_DATA_DIR / "sliding_cache"  # overlapping-window augmentation cache
+FOG_SLIDE_RESULT_DIR = FOG_RESULT_DIR / "sliding"        # overlapping-window augmentation results
 
-FOG_PERSUBJ_DIR = FOG_RESULT_DIR / "per_subject"        # 个体内(per-subject)验证结果
+FOG_PERSUBJ_DIR = FOG_RESULT_DIR / "per_subject"        # within-participant validation results
 
 # ============================================================
-# 纯 EEG 实验 (对齐论文2026 Self-EEGNet: 仅 25 通道 EEG, 无 EMG/IMU)
+# EEG-only experiment (aligned with Self-EEGNet, 2026: 25 EEG channels, no EMG/IMU)
 # ============================================================
-FOG_EEGONLY_DIR = FOG_RESULT_DIR / "eeg_only"           # 纯EEG实验输出
+FOG_EEGONLY_DIR = FOG_RESULT_DIR / "eeg_only"           # EEG-only experiment output
 FOG_EEGONLY_MODEL_DIR = FOG_EEGONLY_DIR / "models"
 FOG_EEGONLY_METRICS_DIR = FOG_EEGONLY_DIR / "metrics"
 FOG_EEGONLY_PRED_DIR = FOG_EEGONLY_DIR / "predictions"
 
-# 论文2026 EEG 专项配置 (Self-EEGNet, 见其 2.1/2.5 节)
+# EEG-specific configuration for Self-EEGNet (2026), see its Sections 2.1 and 2.5
 FOG_EEGONLY = {
-    "sf_target":        256,          # 论文重采样到 256 Hz
-    "window_sec":       3.0,          # 3s 非重叠
-    "minmax_range":     (-1.0, 1.0),  # min-max 归一化 [-1,1]
+    "sf_target":        256,          # the paper resamples to 256 Hz
+    "window_sec":       3.0,          # 3 s, non-overlapping
+    "minmax_range":     (-1.0, 1.0),  # min-max scaling to [-1, 1]
     "n_channels":       25,           # 25-channel EEG
     "samples_256":      768,          # 256 Hz × 3 s
-    "mrmr_features":    64,           # 4775 → MRMR 选 64 维
-    "self_onn_q":       3,            # Self-ONN 阶数 q=3
+    "mrmr_features":    64,           # 4775 -> 64 features selected by mRMR
+    "self_onn_q":       3,            # Self-ONN order q = 3
     "fog_min_sec":      5.0,
     "excluded_patients": ["002", "005"],
     "used_patients": ["001", "003", "004", "006", "007", "008",
@@ -112,12 +112,12 @@ FOG_EEGONLY = {
 }
 
 # ============================================================
-# 窗口采样上限 (对齐论文配置)
+# Window sampling cap (aligned with the published configuration)
 # ============================================================
-# 论文2022/2026 使用全部 33,195 窗口; 本文此前为控制计算量, 设每患者上限 120。
-# 设为 None 表示 **使用全部窗口** (与论文口径一致)。
-# 该值被 11_/12_/14_/17_/18_/21_ 等脚本统一读取 (均引用
-# train_mod.MAX_WINDOWS_PER_PATIENT), 修改此处即可全局生效。
+# The 2022/2026 papers use all 33,195 windows; earlier runs of this project capped the
+# number of windows per participant at 120 to bound computation. Set to None to **use all windows**
+# (same as the published configuration). The value is read uniformly by the training scripts (they
+# all refer to train_mod.MAX_WINDOWS_PER_PATIENT), so one change here takes effect everywhere.
 FOG_MAX_WINDOWS_PER_PATIENT = None
 
 for d in [FOG_CLEAN_DATA_DIR, FOG_CACHE_DIR, FOG_FEATURES_DIR, FOG_CV_SPLITS_DIR,
@@ -129,24 +129,24 @@ for d in [FOG_CLEAN_DATA_DIR, FOG_CACHE_DIR, FOG_FEATURES_DIR, FOG_CV_SPLITS_DIR
           FOG_EEGONLY_PRED_DIR]:
     d.mkdir(parents=True, exist_ok=True)
 
-# MultimodalFoG 预处理参数 (见 02_文献与变量/MultimodalFoG数据需求.md)
+# MultimodalFoG preprocessing parameters (see the MultimodalFoG data requirements note)
 FOG_PREPROCESS = {
-    "sf_original":   500,      # 原始采样率 Hz
-    "sf_target":     250,      # 重采样目标 Hz (论文另处提及 256Hz, 数据实测 500→250)
+    "sf_original":   500,      # original sampling rate, Hz
+    "sf_target":     250,      # resampling target, Hz (the paper also mentions 256 Hz; measured 500 -> 250)
     "eeg_bandpass":  (0.5, 40.0),
-    "eeg_notch":     50.0,     # 工频干扰
+    "eeg_notch":     50.0,     # mains interference
     "emg_bandpass":  (20.0, 200.0),
     "imu_lowpass":   20.0,
-    "window_sec":    3.0,      # 3 秒非重叠窗口
+    "window_sec":    3.0,      # 3 s non-overlapping windows
     "samples_per_window": 750,  # 250 Hz × 3 s
-    "fog_min_sec":   5.0,      # FOG 事件最短持续时间 (≥5s)
-    "excluded_patients": ["002", "005"],  # FOG 片段 < 5s
+    "fog_min_sec":   5.0,      # minimum FOG episode duration (>= 5 s)
+    "excluded_patients": ["002", "005"],  # FOG segments shorter than 5 s
     "used_patients": ["001", "003", "004", "006", "007", "008",
                       "009", "010", "011", "012"],
-    # 列映射 (61 列, 逗号分隔)
-    "eeg_cols": list(range(2, 27)),        # 25 通道
-    "emg_cols": [27, 28, 30, 31],          # 4 通道 (跳过 col29=EOG)
-    "imu_cols": [53, 54, 55],              # 3 通道 (Arm ACC)
+    # Column mapping (61 columns, comma separated)
+    "eeg_cols": list(range(2, 27)),        # 25 channels
+    "emg_cols": [27, 28, 30, 31],          # 4 channels (col 29 = EOG is skipped)
+    "imu_cols": [53, 54, 55],              # 3 channels (arm accelerometer)
     "label_col": 60,
 }
 
@@ -157,28 +157,28 @@ FOG_EEG_CHANNELS = [
 ]
 
 # ============================================================
-# 时频图 (方案 A: 2D CNN) 参数
+# Time-frequency image (option A: 2D CNN) parameters
 # ============================================================
-# 设计: 每个窗口 → STFT 频谱图 (C, n_freq, n_time), 作为 2D 图像输入 CNN。
-#       FOG 在频谱图上有可见的运动伪迹爆发纹理, 是 FOG 检测 SOTA 的主流做法。
+# Design: each window -> STFT spectrogram (C, n_freq, n_time), fed to a CNN as a 2D image.
+#       FOG shows visible burst-like motion artefacts in the spectrogram, the mainstream approach for FOG detection.
 FOG_TF = {
-    "sf":              250,      # 采样率 Hz (与清洗一致)
-    "nperseg":         64,       # STFT 窗长 (0.256s)
-    "noverlap":        48,       # 重叠 (75%)
-    "fmax":            40.0,     # EEG 上限频率 Hz
-    "n_freq_bins":     32,       # 频率轴下采样到 32 bin
-    "n_time_bins":     32,       # 时间轴下采样到 32 bin → 32×32 图
-    "log_scale":       True,     # 对数功率 (dB)
-    "modalities": {              # 各模态参数
+    "sf":              250,      # sampling rate, Hz (same as the cleaned data)
+    "nperseg":         64,       # STFT window length (0.256 s)
+    "noverlap":        48,       # overlap (75%)
+    "fmax":            40.0,     # upper EEG frequency, Hz
+    "n_freq_bins":     32,       # frequency axis downsampled to 32 bins
+    "n_time_bins":     32,       # time axis downsampled to 32 bins -> 32 x 32 image
+    "log_scale":       True,     # log power (dB)
+    "modalities": {              # per-modality parameters
         "EEG": {"fmax": 40.0},
         "EMG": {"fmax": 120.0},
         "IMU": {"fmax": 20.0},
     },
 }
 
-# 时频图 2D CNN 参数
+# Time-frequency image 2D CNN parameters
 FOG_CNN = {
-    "in_channels":  25,          # EEG 25 通道 (每通道一张时频图)
+    "in_channels":  25,          # 25 EEG channels (one time-frequency image per channel)
     "img_h":        32,
     "img_w":        32,
     "conv_filters": [32, 64, 128],
@@ -199,87 +199,87 @@ FOG_CNN_TRAIN = {
 }
 
 # ============================================================
-# 滑窗重叠增强 (数据增强) 参数
+# Overlapping-window augmentation parameters
 # ============================================================
-# 设计: 3s 窗口 + 0.5s 步长 = 重叠 83%, 窗口数约为原来的 6 倍。
-#       仅在 **训练集** 使用重叠窗口, 验证/测试保持原非重叠窗口,
-#       以避免评估泄漏 (重叠窗口会人为抬高测试集相似度)。
+# Design: 3 s windows with a 0.5 s stride = 83% overlap, about six times as many windows.
+#       Overlapping windows are used for the **training set only**; validation and test keep the original
+#       non-overlapping windows to avoid evaluation leakage (overlap would inflate test-set similarity).
 FOG_SLIDING = {
-    "window_sec":    3.0,      # 窗口长度 (与基线一致)
-    "stride_sec":    0.5,      # 步长 → 3.0/0.5 = 6 倍窗口
+    "window_sec":    3.0,      # window length (same as baseline)
+    "stride_sec":    0.5,      # stride -> 3.0 / 0.5 = 6x windows
     "window_samples": 750,     # 3.0s @250Hz
     "stride_samples": 125,     # 0.5s @250Hz
-    "apply_to":      "train",  # 仅训练集应用 ('train' | 'all')
+    "apply_to":      "train",  # training set only ('train' | 'all')
 }
 
 # ============================================================
-# 预处理参数 (论文 Table 2)
+# Preprocessing parameters (Table 2 of the paper)
 # ============================================================
 PREPROCESS = {
-    "sf_original":    250,       # 原始采样率 Hz
-    "sf_target":      128,       # 重采样目标 Hz
-    "notch_freq":     50,        # 陷波频率 Hz
-    "bandpass_low":   0.5,       # 带通低截止 Hz
-    "bandpass_high":  40.0,      # 带通高截止 Hz
-    "reference":      "average", # 参考
+    "sf_original":    250,       # original sampling rate, Hz
+    "sf_target":      128,       # resampling target, Hz
+    "notch_freq":     50,        # notch frequency, Hz
+    "bandpass_low":   0.5,       # band-pass lower cut-off, Hz
+    "bandpass_high":  40.0,      # band-pass upper cut-off, Hz
+    "reference":      "average", # re-referencing
     "ica_explained_variance": 0.99,
     "ica_max_iter":          800,
     "ica_tol":              0.001,
-    "ica_n_components":       15,     # ICA 成分数上限
-    "ica_method":           "fastica", # ICA 算法
-    "ica_eog_threshold":     3.0,     # find_bads_eog 的 z-score 阈值
-    # 2026-10-07 关闭。理由见 07_复现报告/管线审计与三分类扩展方案.md 第 3 节:
-    # MNE 的 find_bads_muscle 依赖高频功率, 而本管线数据已经 0.5-40 Hz 低通 +
-    # 128 Hz 重采样, 检测前提不成立 -> 单次能圈定 15 个成分里的 5~15 个。
-    # 叠加 preprocess.py 里 "sorted(exclude)[:max_exclude]" 按**成分索引**截断,
-    # 被删掉的恰是 FastICA 方差最大的主成分 (176/266 条记录撞上限删满 3 个)。
-    # 论文 Section 2.2 只提眼电成分与"统计极端源", 从未提肌电检测。
-    "ica_use_muscle":        False,   # 是否用 find_bads_muscle 检测肌电成分
-    "ica_max_exclude_frac":  0.20,    # 单条记录最多去除的成分比例 (保守)
-    "window_sec":     6.0,       # 窗口长度 s
-    "step_sec":       3.0,       # 步长 s
+    "ica_n_components":       15,     # maximum number of ICA components
+    "ica_method":           "fastica", # ICA algorithm
+    "ica_eog_threshold":     3.0,     # z-score threshold of find_bads_eog
+    # Disabled on 2026-10-07. MNE's find_bads_muscle relies on high-frequency power, but the data
+    # are already low-passed at 0.5-40 Hz and resampled to 128 Hz, so its premise does not hold: it
+    # flags 5-15 of the 15 components in a single record. Combined with the truncation
+    # "sorted(exclude)[:max_exclude]" in preprocess.py, which cuts by **component index**, the removed
+    # components were the highest-variance FastICA components (176/266 records hit the cap of 3).
+    # Section 2.2 of the manuscript mentions only eye components and "statistically extreme sources".
+    "ica_use_muscle":        False,   # detect muscle components with find_bads_muscle
+    "ica_max_exclude_frac":  0.20,    # maximum fraction of components removed per record (conservative)
+    "window_sec":     6.0,       # window length, s
+    "step_sec":       3.0,       # step, s
     "samples_per_window": 768,   # 128 Hz × 6 s
-    "rest_peak_thresh_uv":  500,   # 静息态峰幅度阈值 µV
-    "walk_peak_thresh_uv": 1200,  # 行走态峰幅度阈值 µV
-    "adaptive_cap_uv":      2500,  # 自适应恢复上限 µV
-    "target_channel_ratio": 0.90,  # 目标 montage 可用性阈值
-    "target_n_channels":    60,    # 目标通道数 (须与模型输入通道数一致)
+    "rest_peak_thresh_uv":  500,   # peak-amplitude threshold, rest, uV
+    "walk_peak_thresh_uv": 1200,  # peak-amplitude threshold, walking, uV
+    "adaptive_cap_uv":      2500,  # adaptive recovery cap, uV
+    "target_channel_ratio": 0.90,  # usability threshold for the target montage
+    "target_n_channels":    60,    # number of target channels (must match the model input)
 }
 
 # ============================================================
-# 交叉验证参数
+# Cross-validation parameters
 # ============================================================
 CV = {
     "n_folds":       5,
     "random_seed":   42,
-    "val_ratio":     0.20,  # 验证集占训练+验证的比例
+    "val_ratio":     0.20,  # validation share of train + validation
     "threshold_grid": [round(0.05 + 0.01 * i, 2) for i in range(91)],  # 0.05–0.95
     "min_specificity": 0.50,
 
-    # --- 全局阈值搜索口径 (05_测试环节, A2'') ---
+    # --- Global threshold search criterion ---
     # space: "logit" | "prob"
-    #   "logit": 在去饱和空间搜索。sigmoid 饱和时 (如 SCTD-Net 75% 分数
-    #            > 0.999) prob 域候选点不可分辨, 阈值会被推到分布右端缝隙
-    #            (th=0.994 / Spe=1.0 / Sen=0.52 的退化解)。
+    #   "logit": search in the de-saturated space. When the sigmoid saturates (e.g. 75% of the
+    #            participants score above 0.999), candidates in the probability domain are
+    #            indistinguishable and the threshold is pushed into a gap at the right end (th = 0.994 / Spe = 1.0 / Sen = 0.52).
     # criterion: "gmean" | "ba" | "youden" | "f1" | "fbeta"
-    #   "gmean" = sqrt(Se·Sp): 默认。极端不平衡 (HC=23/PD=106) 下 BA 的
-    #            退化解与可用解可同分 (实测 SCTD-Net 两者 BA 均 0.759,
-    #            但 Se/Sp 由 0.52/1.00 变为 0.74/0.78), gmean 可排除退化解。
-    #   "ba"   : 旧口径, 保留作对照 (写入 *_legacy 列)。
+    #   "gmean" = sqrt(Se * Sp): default. Under strong imbalance (HC = 23 / PD = 106) the degenerate and
+    #            the usable solution can share the same BA (both gave BA = 0.759 in one run,
+    #            but Se/Sp moved from 0.52/1.00 to 0.74/0.78); gmean excludes the degenerate one.
+    #   "ba"   : previous criterion, kept for comparison (written to the *_legacy column).
     "threshold_space":     "logit",
     "threshold_criterion": "gmean",
     "threshold_fbeta":     1.0,
 }
 
 # ============================================================
-# 训练参数
+# Training parameters
 # ============================================================
 TRAIN = {
     "epochs":            100,
     "batch_size":        64,
     "lr":                1e-4,
     "weight_decay":      3e-4,
-    "pos_weight":        1.0,  # 实际使用动态计算值 n_hc/n_pd, 此为后备默认
+    "pos_weight":        1.0,  # the dynamic value n_hc/n_pd is used in practice; this is a fallback
     "max_windows_per_participant": 60,
     "n_ensemble":        3,
     "patience":          15,     # early stopping
@@ -288,11 +288,11 @@ TRAIN = {
     "dropout_transformer": 0.10,
     "dropout_cls":       0.30,
     "verbose":           True,
-    "print_every":       5,      # 每 N 个 batch 打印一次
+    "print_every":       5,      # print every N batches
 }
 
 # ============================================================
-# NeuroAtten-PD 模型参数
+# NeuroAtten-PD model parameters
 # ============================================================
 NEUROATTEN = {
     "n_channels":     60,
@@ -301,15 +301,15 @@ NEUROATTEN = {
     "conv_kernels":   [7, 5, 3],
     "conv_pool":      [4, 4, 4],
     "latent_dim":     128,       # d
-    "se_reduction":   8,         # SE 降维比
+    "se_reduction":   8,         # SE reduction ratio
     "n_heads":        4,
     "n_transformer_layers": 2,
     "ffn_dim":        256,
-    "n_classes":      1,        # 二分类 (sigmoid)
+    "n_classes":      1,        # binary classification (sigmoid)
 }
 
 # ============================================================
-# 基线 DL 模型参数
+# Baseline deep-learning model parameters
 # ============================================================
 DL_BASELINES = {
     "n_channels":  60,
@@ -318,7 +318,7 @@ DL_BASELINES = {
 }
 
 # ============================================================
-# 基线 ML 模型
+# Baseline machine-learning models
 # ============================================================
 ML_MODELS = [
     "LogReg",
@@ -330,19 +330,19 @@ ML_MODELS = [
 ]
 
 # ============================================================
-# 设备
+# Device
 # ============================================================
 import torch
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # ============================================================
-# 日志工具
+# Logging utilities
 # ============================================================
 import logging
 from datetime import datetime
 
 def setup_logger(name: str, log_dir: Path = LOG_DIR) -> logging.Logger:
-    """为每个脚本创建独立的日志记录器。"""
+    """Create a separate logger for each script."""
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     log_file = log_dir / f"{name}_{ts}.log"
     logger = logging.getLogger(name)
@@ -357,6 +357,6 @@ def setup_logger(name: str, log_dir: Path = LOG_DIR) -> logging.Logger:
     ch.setFormatter(fmt)
     logger.addHandler(fh)
     logger.addHandler(ch)
-    logger.info(f"日志文件: {log_file}")
-    logger.info(f"设备: {DEVICE}")
+    logger.info(f"Log file: {log_file}")
+    logger.info(f"Device: {DEVICE}")
     return logger

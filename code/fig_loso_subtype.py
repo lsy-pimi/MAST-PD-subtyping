@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""_fig_loso_subtype.py — 用 LOSO 汇总结果重绘正文 Figure 2 与 Figure 5。
+"""fig_loso_subtype.py - Redraw Figure 2 and Figure 5 of the manuscript from the LOSO summary.
 
-rev1（审稿人 2 第 3 条）：放大字号、图例移出坐标区、在图内直接标注主要结论。
-原版输出 Fig2_subtype_results_LOSO.png / Fig9_microstate_2x2_LOSO.png 保留不动。
+Revision 1 (Reviewer 2, Comment 3): larger fonts, legends moved out of the axes, main conclusions annotated directly in the figure.
+The original outputs Fig2_subtype_results_LOSO.png / Fig9_microstate_2x2_LOSO.png are left unchanged.
 
-数据源：06_结果_nomuscle/loso_main/subtype_summary.csv（逐格 AUC、CI95、DeLong p）
-输出：06_结果_nomuscle/figures_manuscript/Fig2_subtype_results_LOSO_rev1.png
-     06_结果_nomuscle/figures_manuscript/Fig5_static_vs_dynamic_LOSO_rev1.png
+Data: results_nomuscle/loso_main/subtype_summary.csv (AUC, 95% CI and DeLong p per cell)
+Output: results_nomuscle/figures_manuscript/Fig2_subtype_results_LOSO_rev1.png
+         results_nomuscle/figures_manuscript/Fig5_static_vs_dynamic_LOSO_rev1.png
 """
 import re
 from pathlib import Path
@@ -24,8 +24,8 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 plt.rcParams.update({
     "font.family": "DejaVu Sans",
-    # rev1 (Reviewer 2, Comment 3): 画布缩小、字号放大，使图缩至版面 15.75 cm 宽时
-    # 正文字号 ≥ 7.5 pt、数值标注 ≥ 6.5 pt（原版 9.4 in 画布 + 6.4 pt 标注缩印后仅 3.5 pt）
+    # Revision 1 (Reviewer 2, Comment 3): smaller canvas and larger fonts, so that at the 15.75 cm column width
+    # the main text is >= 7.5 pt and the value labels >= 6.5 pt (the original 9.4 in canvas with 6.4 pt labels gave 3.5 pt)
     "font.size": 9,
     "axes.linewidth": 0.8,
     "savefig.dpi": 600,
@@ -45,7 +45,7 @@ LAB = {
     "MicroDyn11": "MicroDyn11",
     "Ens30_MAST": "Ens30",
 }
-NULL_MEAN = 0.492  # PIGD/TD 行走格的经验零分布均值
+NULL_MEAN = 0.492  # mean of the empirical null distribution for the PIGD/TD walking cell
 
 
 def parse_ci(txt):
@@ -127,7 +127,7 @@ ax.set_xticks(x)
 ax.set_xticklabels([LAB[f] for f in FAM], fontsize=8.2)
 ax.set_ylabel("Macro-AUC (LOSO, PIGD vs TD)", fontsize=9)
 ax.set_ylim(0.28, 0.90)
-# 图例改为单行置于坐标区上方，不再遮挡柱体
+# single-row legend above the axes, no longer covering the bars
 ax.legend(frameon=False, fontsize=8, loc="lower left", ncol=3,
           bbox_to_anchor=(0.0, 1.0), handlelength=1.4, columnspacing=0.9,
           borderaxespad=0.0)
@@ -152,7 +152,7 @@ for yy, f in zip(ypos, order):
 
 ax.axvline(0, ls="--", lw=1.0, color="black")
 ax.set_yticks(ypos)
-# (a) 的横轴标签已标注家族全称，此处只用短名，避免侵入左侧面板
+# the x-axis labels of panel (a) already give the full family names; short names are used here to avoid intruding into the left panel
 SHORT = {"Spectral120": "S120", "Spectral30": "S30",
          "MAST15": "MAST15", "MicroDyn11": "MicroDyn11"}
 ax.set_yticklabels([SHORT[f] for f in order], fontsize=8.8)
@@ -196,11 +196,11 @@ ax.axhline(0.5, ls="--", lw=1.0, color="black")
 ax.axhline(NULL_MEAN, ls=":", lw=1.0, color="#7f8c8d")
 ax.text(0.40, 0.462, f"empirical null\nmean ({NULL_MEAN:.3f})",
         fontsize=8, color="#7f8c8d", va="top", linespacing=1.25)
-# 主结论由标题点明（crossover），图内不再另加文字框
+# the main conclusion (crossover) is stated in the title; no extra text box inside the figure
 ax.set_xticks(xs)
 ax.set_xticklabels(["Resting", "Walking"], fontsize=9.5)
 ax.set_xlim(-0.36, 2.30)
-ax.set_ylim(0.335, 0.845)  # 容纳 S120 静息 0.361 与步行 0.810 两端 CI
+ax.set_ylim(0.335, 0.845)  # covers the CI ends of S120 rest (0.361) and walk (0.810)
 ax.set_ylabel("Macro-AUC (LOSO, PIGD vs TD)", fontsize=9)
 ax.set_title("Crossover of static and dynamic feature families under LOSO",
              fontsize=9.5, loc="left")

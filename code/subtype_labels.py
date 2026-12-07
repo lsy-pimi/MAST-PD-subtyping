@@ -1,29 +1,29 @@
 """
-subtype_labels.py — 派生 HC / PIGD / TD 标签并重建被试级折划分
+subtype_labels.py - Derive HC / PIGD / TD labels and rebuild the participant-level fold assignments
 
-输入:
-    03_数据/清洗数据/<ds00007526[_tag]>/participants_clean.tsv   (127 人)
+Input:
+    data/clean/ds00007526[_tag]/participants_clean.tsv   (127 participants)
 
-输出:
-    同目录/subtype_labels.tsv                    每人一行: group / subtype / 是否可用
-    同目录/cv_splits_subtype/<task>/fold_{k}_{train,val,test}.tsv
+Output:
+    same folder/subtype_labels.tsv                    one row per participant: group / subtype / usable
+    same folder/cv_splits_subtype/<task>/fold_{k}_{train,val,test}.tsv
 
-任务:
-    pigd_td    PD 内部 PIGD vs TD 二分类 (标签 0=PIGD, 1=TD)
-    three      三分类 HC / PIGD / TD (标签 0=HC, 1=PIGD, 2=TD)
+Tasks:
+    pigd_td    PIGD vs TD within PD (labels 0 = PIGD, 1 = TD)
+    three      three-class HC / PIGD / TD (labels 0 = HC, 1 = PIGD, 2 = TD)
 
-分型标准 (Stebbins 等):
-    ratio = td_score / pigd_score 的**倒数** —— 这里用 pigd/td:
-        td == 0 且 pigd > 0   -> PIGD (比值 +∞)
+Subtyping rule (Stebbins et al.):
+    ratio = td_score / pigd_score; here the reciprocal pigd / td is used:
+        td == 0 and pigd > 0   -> PIGD (ratio +inf)
         pigd/td >= 1.15       -> PIGD
         pigd/td <= 0.90       -> TD
-        0.90 < ratio < 1.15   -> INDET (中间型, 标签本质任意, 剔除)
-        两者全 0              -> BOTH0 (极轻症, 无法定向, 剔除)
+        0.90 < ratio < 1.15   -> INDET (intermediate; the label is essentially arbitrary, excluded)
+        both zero              -> BOTH0 (very mild disease, no direction, excluded)
 
-设计要点:
-    * 折划分在被试级, 且**同一被试的所有窗口只落在一个分区** (防泄漏)
-    * 三分类里 HC 只有 23 人, 故 val 比例提到 0.25 (少数类太少时 20% 不够)
-    * 种子 42, 与二分类 baseline 同种子, 便于对照
+Design notes:
+    * Folds are assigned at the participant level and **all windows of one participant fall into a single partition** (prevents leakage)
+    * There are only 23 HC participants, so the validation share is raised to 0.25 for the three-class task (20% is too small for a rare class)
+    * Seed 42, the same as the binary baseline, for comparability
 """
 import sys
 from pathlib import Path
@@ -39,17 +39,17 @@ logger = setup_logger("subtype_labels")
 
 N_FOLDS = 5
 SEED = 42
-VAL_RATIO = 0.25          # 三分类 HC 少, 比 baseline 的 0.20 更大
-VAL_RATIO_BINARY = 0.20   # PIGD vs TD 类别平衡, 沿用 0.20
+VAL_RATIO = 0.25          # few HC in the three-class task; larger than the 0.20 of the baseline
+VAL_RATIO_BINARY = 0.20   # PIGD vs TD is class-balanced; 0.20 is kept
 
 LABEL_DIR = CLEAN_DATA_DIR / "cv_splits_subtype"
 
 
 # ============================================================
-# 1. 标签派生
+# 1. Label derivation
 # ============================================================
 def derive_subtype(df: pd.DataFrame) -> pd.DataFrame:
-    """给每个被试打上 subtype 与 usable 标记。"""
+    """Assign a subtype and a usable flag to each participant."""
     out = []
     for _, r in df.iterrows():
         pid = r["participant_id"]
@@ -91,10 +91,10 @@ def derive_subtype(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # ============================================================
-# 2. 折划分
+# 2. Fold assignment
 # ============================================================
 def make_splits(subs, labels, val_ratio, task):
-    """五折被试级划分, 每折再从训练被试里留出 val。
+    """Five-fold participant-level assignment; each fold also holds out a validation set from the training participants.
 
     subs:   list[str]
     labels: list[int]
@@ -117,7 +117,7 @@ def make_splits(subs, labels, val_ratio, task):
             pd.DataFrame({"participant_id": list(idx)}) \
               .to_csv(str(d / f"fold_{fold}_{name}.tsv"), sep="\t", index=False)
 
-        # 记录每折各类别人数
+        # Record the class counts of each fold
         _, cnt_tr = np.unique(tr_val_labels[tr_idx], return_counts=True)
         _, cnt_val = np.unique(tr_val_labels[val_idx], return_counts=True)
         _, cnt_te = np.unique(labels[test_idx], return_counts=True)
@@ -126,49 +126,49 @@ def make_splits(subs, labels, val_ratio, task):
 
 
 # ============================================================
-# 主流程
+# Main pipeline
 # ============================================================
 def main():
     logger.info("=" * 60)
     logger.info("subtype_labels")
-    logger.info(f"清洗数据目录: {CLEAN_DATA_DIR}")
+    logger.info(f"Cleaned data folder: {CLEAN_DATA_DIR}")
     logger.info("=" * 60)
 
     df = pd.read_csv(str(CLEAN_DATA_DIR / "participants_clean.tsv"), sep="\t")
-    logger.info(f"清洗后队列: {len(df)} 人")
+    logger.info(f"Cohort after cleaning: {len(df)} participants")
 
     lab = derive_subtype(df)
     lab.to_csv(str(CLEAN_DATA_DIR / "subtype_labels.tsv"), sep="\t", index=False)
 
-    logger.info("\n亚型分布:")
+    logger.info("\nSubtype distribution:")
     for k, v in lab["subtype"].value_counts().items():
         logger.info(f"  {k}: {v}")
 
-    # --- 任务 1: PD 内部 PIGD vs TD ---
+    # --- Task 1: PIGD vs TD within PD ---
     sub = lab[(lab["subtype"] == "PIGD") | (lab["subtype"] == "TD")]
     y1 = (sub["subtype"] == "TD").astype(int).tolist()   # 0=PIGD, 1=TD
-    logger.info(f"\n任务 pigd_td: {len(sub)} 人 "
+    logger.info(f"\nTask pigd_td: {len(sub)} participants "
                 f"(PIGD={y1.count(0)}, TD={y1.count(1)})")
     make_splits(sub["participant_id"].tolist(), y1, VAL_RATIO_BINARY, "pigd_td")
 
-    # --- 任务 2: 三分类 HC / PIGD / TD ---
+    # --- Task 2: three-class HC / PIGD / TD ---
     sub3 = lab[lab["subtype"].isin(["HC", "PIGD", "TD"])]
     mapping = {"HC": 0, "PIGD": 1, "TD": 2}
     y3 = sub3["subtype"].map(mapping).astype(int).tolist()
-    logger.info(f"\n任务 three: {len(sub3)} 人 "
+    logger.info(f"\nTask three: {len(sub3)} participants "
                 f"(HC={y3.count(0)}, PIGD={y3.count(1)}, TD={y3.count(2)})")
     make_splits(sub3["participant_id"].tolist(), y3, VAL_RATIO, "three")
 
-    # --- 任务 3: 阳性对照 PD vs HC (复用同一队列, 便于对照) ---
+    # --- Task 3: positive control PD vs HC (same cohort, for comparability) ---
     subp = lab[lab["group"].isin(["HC", "PD"])]
     yp = (subp["group"] == "PD").astype(int).tolist()
-    logger.info(f"\n任务 pd_hc: {len(subp)} 人 "
+    logger.info(f"\nTask pd_hc: {len(subp)} participants "
                 f"(HC={yp.count(0)}, PD={yp.count(1)})")
     make_splits(subp["participant_id"].tolist(), yp, VAL_RATIO_BINARY, "pd_hc")
 
-    logger.info(f"\n标签表: {CLEAN_DATA_DIR / 'subtype_labels.tsv'}")
-    logger.info(f"折划分: {LABEL_DIR}")
-    logger.info("subtype_labels 完成。")
+    logger.info(f"\nLabel table: {CLEAN_DATA_DIR / 'subtype_labels.tsv'}")
+    logger.info(f"Fold assignments: {LABEL_DIR}")
+    logger.info("subtype_labels finished.")
 
 
 if __name__ == "__main__":

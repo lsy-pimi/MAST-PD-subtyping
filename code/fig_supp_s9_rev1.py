@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""_fig_supp_s9_rev1.py — 补充图 S9（原 S10 的面板 b，单面板重绘）：
-微状态动态族对 K 与分类器的敏感性（tier S5）。"""
+"""fig_supp_s9_rev1.py - Supplementary Fig. S5 (panel b of the former Fig. S10, redrawn as a single panel):
+sensitivity of the microstate-dynamics family to K and to the classifier (tier S5)."""
 from pathlib import Path
 
 import matplotlib
@@ -36,7 +36,7 @@ for df_, ls, mk, name in styles:
             label=f"{name}, rest")
     ax.plot(ks, [v(df_, k, "walk") for k in ks], ls, color=C_WALK, marker=mk, ms=5, lw=1.6,
             label=f"{name}, walk")
-xr = ks[-1] + 0.12   # 参考线止于此，右侧留给文字
+xr = ks[-1] + 0.12   # the reference lines end here; the space on the right is left for text
 for c, col in (("rest", C_REST), ("walk", C_WALK)):
     ax.hlines(spec[c], ks[0] - 0.15, xr, ls=":", lw=1.0, color=col)
 ax.text(xr + 0.1, spec["walk"], f"S120, walk {spec['walk']:.3f}", color=C_WALK,

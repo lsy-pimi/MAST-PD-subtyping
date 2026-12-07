@@ -1,38 +1,38 @@
 """
-emg_control.py — 用 MultimodalFoG 的 8/4 通道 EMG 直接检验:
+emg_control.py - Direct test with the 8/4-channel EMG of MultimodalFoG:
 
-    **行走态 EEG 的频谱特征，在多大程度上被同期肌电活动解释？**
+    **To what extent is the spectral feature of the walking-state EEG explained by concurrent muscle activity?**
 
-这不是亚型验证（FoG 无 PIGD/TD 标签），而是补上 ds007526 上做不到的一条判决性控制：
-ds007526 没有 EMG 通道，因此 18_ 的三条控制（频带/区域/相对功率）全是**间接**证据。
-本脚本给出**直接**证据。
+This is not a subtype validation (FoG has no PIGD/TD labels); it supplies a decisive control that cannot be run on ds007526:
+ds007526 has no EMG channel, so the three controls of artefact_controls.py (band / region / relative power) are all **indirect** evidence.
+This script provides **direct** evidence.
 
-数据: MultimodalFoG 清洗产物
-    signals/{pid}/eeg.npy  (N, 750, 25)  25 通道 EEG, 0.5-40Hz 带通 + 50Hz 陷波, 250Hz
-    signals/{pid}/emg.npy  (N, 750, 4)   4 通道 EMG, 20-200Hz 带通, 250Hz
+Data: cleaned output of MultimodalFoG
+    signals/{pid}/eeg.npy  (N, 750, 25)  25-channel EEG, 0.5-40 Hz band-pass + 50 Hz notch, 250 Hz
+    signals/{pid}/emg.npy  (N, 750, 4)   4-channel EMG, 20-200 Hz band-pass, 250 Hz
     labels/labels_{pid}.npy (N,)         1 = FOG, 0 = Non-FOG
-    窗口 3 s 无重叠；10 名被试（全为 PD，group 字段是 FOG 负荷的占位二分，非 HC/PD）
+    3 s non-overlapping windows; 10 participants (all PD; the group field is a placeholder median split on FOG load, not HC/PD)
 
-方法 —— 三种相关口径，逐层剥离共同漂移（这是本脚本最关键的设计）:
-    ρ_raw      原始窗口级相关            -> **上界**，含任务进程的共同漂移
-                                           （疲劳、步速、觉醒度会同时抬高 EEG 与 EMG）
-    ρ_detrend  线性去趋势后相关          -> 移除单调漂移
-    ρ_diff     一阶差分后相关            -> **严格下界**，只看窗口到窗口的同步涨落
-                                           ★ 肌电泄漏是**瞬时**的，故 ρ_diff 才是我们关心的量
-    判读规则:  ρ_raw 大而 ρ_diff 小  =>  共同漂移，不是肌电泄漏
-               ρ_diff 也大            =>  存在窗口级的瞬时 EMG-EEG 耦合
+Method: three correlation measures that strip common drift step by step (the key design of this script):
+    rho_raw      raw window-level correlation         -> **upper bound**, includes common drift with task progression
+                                           (fatigue, gait speed and arousal raise EEG and EMG together)
+    rho_detrend  correlation after linear detrending  -> removes monotonic drift
+    rho_diff     correlation after first differencing -> **strict lower bound**, only the window-to-window covariation
+                                           * EMG leakage is **instantaneous**, so rho_diff is the quantity of interest
+    Interpretation:  rho_raw large and rho_diff small  =>  common drift, not EMG leakage
+                     rho_diff also large              =>  instantaneous window-level EMG-EEG coupling exists
 
-预声明判据（先写死，不做事后解释）:
-    (C1) 低频判别力不受 EMG 驱动: EEG 低频 δ/θ/α (≤13 Hz) 相对功率与 EMG 的
-         **差分相关 |ρ_diff| < 0.30**，且显著低于高频 β/γ。
-         理由: ds007526 上已证明**仅 ≤13 Hz 特征即达 macro-AUC 0.698**，
-               若低频与 EMG 无关，则该判别力不能归因于肌电。
-    (C2) 低频不是 EMG 的线性函数: 用 EMG (12 维) 回归 EEG 频带功率，
-         被试内 5 折 CV 的 R² 若 ≤ 0.20（即残差保留 ≥ 80%）=> 通过。
-    (C3) 区域一致性: 若 EMG 耦合最强的通道是颞侧(TP9/TP10)与额区，
-         则与 ds007526 上「额区单独建模 = 0.492，纯噪声」互相印证。
+Pre-declared criteria (fixed in advance, no post-hoc interpretation):
+    (C1) Low-frequency discriminability is not EMG-driven: the differenced correlation of the low-frequency EEG delta/theta/alpha
+         (<= 13 Hz) relative power with EMG satisfies **|rho_diff| < 0.30** and is clearly lower than for beta/gamma.
+         Rationale: on ds007526, **features <= 13 Hz alone reach a macro-AUC of 0.698**;
+                  if the low frequencies are unrelated to EMG, this discriminability cannot be attributed to muscle activity.
+    (C2) Low frequencies are not a linear function of EMG: regressing EEG band power on EMG (12 features) with
+         within-participant 5-fold CV gives R² <= 0.20 (i.e. at least 80% of the variance remains in the residual) => pass.
+    (C3) Regional consistency: if the channels most strongly coupled to EMG are temporal (TP9/TP10) and frontal,
+         this agrees with the ds007526 finding that frontal-only modelling gives 0.492, i.e. noise.
 
-用法:
+Usage:
     python emg_control.py
 """
 import sys
@@ -51,19 +51,19 @@ from config import FOG_CLEAN_DATA_DIR, RESULT_DIR, FOG_EEG_CHANNELS, setup_logge
 logger = setup_logger("emg_control")
 
 FS = 250
-NPERSEG = 125          # 3 s 窗口 -> 约 9 段平均，分辨率 2 Hz
+NPERSEG = 125          # 3 s windows -> about 9 segments averaged, 2 Hz resolution
 BANDS = {"delta": (0.5, 4), "theta": (4, 8), "alpha": (8, 13),
          "beta": (13, 30), "gamma": (30, 40)}
 LOW_BANDS = ["delta", "theta", "alpha"]     # ≤13 Hz
 HIGH_BANDS = ["beta", "gamma"]
 
-# 25 通道 -> 5 区域
+# 25 channels -> 5 regions
 REGION_IDX = {
     "frontal":   [0, 1, 2, 3, 10, 11, 12, 15, 16, 19, 20],   # Fp1/2 F3/4 F7/8 Fz FC1/2 FC5/6
     "central":   [4, 5, 13, 17, 18, 21, 22],                  # C3/4 Cz CP1/2 CP5/6
     "parietal":  [6, 7, 14],                                  # P3/4 Pz
     "occipital": [8, 9],                                      # O1/2
-    "temporal":  [23, 24],                                    # TP9/TP10 (乳突/颞侧, 肌电重灾区)
+    "temporal":  [23, 24],                                    # TP9/TP10 (mastoid/temporal, strongly affected by EMG)
 }
 CH_REGION = {}
 for r, idxs in REGION_IDX.items():
@@ -71,18 +71,18 @@ for r, idxs in REGION_IDX.items():
         CH_REGION[i] = r
 
 
-# ---------- 特征提取 ----------
+# ---------- Feature extraction ----------
 def band_psd(x, fs=FS, nperseg=NPERSEG):
-    """x: (..., T) -> (freqs, psd)；时间轴必须在最后一维。"""
+    """x: (..., T) -> (freqs, psd); the time axis must be the last dimension."""
     if x.shape[-1] < nperseg:
-        raise ValueError(f"时间轴长度 {x.shape[-1]} < nperseg {nperseg}；"
-                         f"请确认输入轴序为 (N, C, T)")
+        raise ValueError(f"time-axis length {x.shape[-1]} < nperseg {nperseg}; "
+                         f"check that the input axes are ordered (N, C, T)")
     f, p = welch(x, fs=fs, nperseg=nperseg, noverlap=nperseg // 2, axis=-1)
     return f, p
 
 
 def eeg_band_power(eeg):
-    """eeg: (N, 25, T) -> 绝对功率 (N,25,5) 与 相对功率 (N,25,5)"""
+    """eeg: (N, 25, T) -> absolute power (N, 25, 5) and relative power (N, 25, 5)"""
     f, p = band_psd(eeg)                       # (N,25,F)
     abs_p = np.stack([p[..., (f >= lo) & (f < hi)].mean(axis=-1)
                       for lo, hi in BANDS.values()], axis=-1)
@@ -100,9 +100,9 @@ def emg_features(emg):
     return np.concatenate([rms, lo_b, hi_b], axis=1)
 
 
-# ---------- 三种相关口径 ----------
+# ---------- Three correlation measures ----------
 def three_corrs(a, b):
-    """a,b: (T,) 时间序列 -> (rho_raw, rho_detrend, rho_diff)"""
+    """a, b: (T,) time series -> (rho_raw, rho_detrend, rho_diff)"""
     ok = np.isfinite(a) & np.isfinite(b)
     a, b = a[ok], b[ok]
     if len(a) < 30 or np.std(a) == 0 or np.std(b) == 0:
@@ -120,7 +120,7 @@ def three_corrs(a, b):
 
 
 def cv_r2(X, y, k=5, alpha=1.0):
-    """被试内 K 折 CV 的 R²（可为负）。y 已标准化也无所谓，R² 不受影响。"""
+    """R² of a within-participant K-fold CV (can be negative). Standardising y does not change R²."""
     if len(y) < k * 4:
         return np.nan
     kf = KFold(n_splits=k, shuffle=True, random_state=42)
@@ -136,19 +136,19 @@ def cv_r2(X, y, k=5, alpha=1.0):
 def main():
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("--limit", type=int, default=0, help="只跑前 N 名被试（调试用）")
-    ap.add_argument("--max_windows", type=int, default=0, help="每被试最多窗口数（调试用）")
+    ap.add_argument("--limit", type=int, default=0, help="run only the first N participants (debugging)")
+    ap.add_argument("--max_windows", type=int, default=0, help="maximum number of windows per participant (debugging)")
     args = ap.parse_args()
 
     logger.info("=" * 66)
-    logger.info("emg_control — 行走态 EEG 是否被同期肌电解释")
+    logger.info("emg_control - is the walking-state EEG explained by concurrent EMG?")
     logger.info("=" * 66)
 
     parts = pd.read_csv(str(FOG_CLEAN_DATA_DIR / "participants_clean.tsv"), sep="\t")
     pids = parts["participant_id"].astype(str).str.zfill(3).tolist()
     if args.limit:
         pids = pids[:args.limit]
-    logger.info(f"被试: {len(pids)} 名 — {pids}")
+    logger.info(f"Participants: {len(pids)} - {pids}")
 
     sig = FOG_CLEAN_DATA_DIR / "signals"
     lab = FOG_CLEAN_DATA_DIR / "labels"
@@ -157,7 +157,7 @@ def main():
     for pid in pids:
         ep, mp, lp = sig / pid / "eeg.npy", sig / pid / "emg.npy", lab / f"labels_{pid}.npy"
         if not (ep.exists() and mp.exists()):
-            logger.warning(f"  {pid} 缺文件，跳过")
+            logger.warning(f"  {pid}: files missing, skipped")
             continue
         eeg = np.load(str(ep), mmap_mode="r")
         emg = np.load(str(mp), mmap_mode="r")
@@ -168,23 +168,23 @@ def main():
         eeg = np.asarray(eeg[:n], dtype=np.float64)
         emg = np.asarray(emg[:n], dtype=np.float64)
         y = np.asarray(y[:n])
-        # 清洗产物轴序为 (N, T, C) = (N, 750, 25/4)，统一转成 (N, C, T)
+        # the cleaned output has axes (N, T, C) = (N, 750, 25/4); convert to (N, C, T)
         if eeg.ndim == 3 and eeg.shape[-1] != 750 and eeg.shape[1] == 750:
             eeg = np.transpose(eeg, (0, 2, 1))
             emg = np.transpose(emg, (0, 2, 1))
         assert eeg.shape[1] == 25 and emg.shape[1] == 4, \
-            f"通道数异常: eeg {eeg.shape}, emg {emg.shape}"
+            f"unexpected number of channels: eeg {eeg.shape}, emg {emg.shape}"
 
-        absp, rel = eeg_band_power(eeg)                  # (N,25,5) 绝对 / 相对功率
+        absp, rel = eeg_band_power(eeg)                  # (N, 25, 5) absolute / relative power
         E = emg_features(emg)                            # (N,12)
-        emg_rms = E[:, :4].mean(axis=1)                  # 4 通道 RMS 均值
-        emg_hi = E[:, 8:].mean(axis=1)                   # 60-125 Hz 功率均值
+        emg_rms = E[:, :4].mean(axis=1)                  # mean RMS over the 4 channels
+        emg_hi = E[:, 8:].mean(axis=1)                   # mean power in 60-125 Hz
 
         for split_name, mask in [("all", np.ones(n, bool)), ("nonfog", y == 0)]:
             if mask.sum() < 60:
                 continue
-            # (a) 频带 × 区域；★ 同时算 abs 与 rel —— 肌电泄漏是**加性**的，
-            #     故应主要抬高绝对功率；相对功率做归一化后应更不受影响。
+            # (a) band x region; * both abs and rel are computed, because EMG leakage is **additive**
+            #     and should mainly raise absolute power; relative power should be less affected after normalisation.
             for ptype, P in [("rel", rel), ("abs", absp)]:
                 for bi, bname in enumerate(BANDS):
                     for rname, idxs in REGION_IDX.items():
@@ -196,19 +196,19 @@ def main():
                                               "region": rname, "emg": ename,
                                               "rho_raw": r0, "rho_detrend": r1,
                                               "rho_diff": r2})
-            # (b) 通道级（用 δ-α 平均，即 ≤13 Hz）
+            # (b) channel level (delta-alpha average, i.e. <= 13 Hz)
             low_ts = rel[mask][:, :, :3].mean(axis=(1, 2))
             for ci, cname in enumerate(FOG_EEG_CHANNELS):
                 r0, r1, r2 = three_corrs(rel[mask][:, ci, :3].mean(axis=1), emg_rms[mask])
                 rows_ch.append({"pid": pid, "split": split_name, "channel": cname,
                                 "region": CH_REGION.get(ci, "?"),
                                 "rho_raw": r0, "rho_detrend": r1, "rho_diff": r2})
-            # (c) EMG -> EEG 回归（全区平均）
+            # (c) EMG -> EEG regression (region-average)
             for bi, bname in enumerate(BANDS):
                 ts = rel[mask][:, :, bi].mean(axis=1)
                 rows_reg.append({"pid": pid, "split": split_name, "band": bname,
                                  "cv_r2": cv_r2(E[mask], ts)})
-        logger.info(f"  {pid}: {n} 窗口 (FOG {int((y==1).sum())}) 完成")
+        logger.info(f"  {pid}: {n} windows (FOG {int((y==1).sum())}) done")
 
     db = pd.DataFrame(rows_band)
     dr = pd.DataFrame(rows_reg)
@@ -220,14 +220,14 @@ def main():
     dr.to_csv(str(out / "regression_r2.csv"), index=False)
     dc.to_csv(str(out / "channel_correlations.csv"), index=False)
 
-    # ---------- 汇总 ----------
+    # ---------- Summary ----------
     logger.info("\n" + "=" * 66)
-    logger.info("汇总：EEG 频带相对功率 × EMG（全区平均，全部窗口）")
+    logger.info("Summary: EEG band relative power x EMG (region average, all windows)")
     logger.info("=" * 66)
     sub = db[(db.split == "all")]
     nsub = db["pid"].nunique()
-    logger.info(f"{'频带':<8}{'ρ_raw':>10}{'ρ_detrend':>12}{'ρ_diff':>10}   "
-                f"(各区域均值, n={nsub} 被试)  [相对功率]")
+    logger.info(f"{'band':<8}{'rho_raw':>10}{'rho_detrend':>12}{'rho_diff':>10}   "
+                f"(mean over regions, n={nsub} participants)  [relative power]")
     band_summary, abs_summary = {}, {}
     for b in BANDS:
         s = sub[(sub.band == b) & (sub.power == "rel")]
@@ -242,43 +242,43 @@ def main():
     low_raw = np.mean([band_summary[b][0] for b in LOW_BANDS])
     high_raw = np.mean([band_summary[b][0] for b in HIGH_BANDS])
 
-    logger.info("\n[对照] 绝对功率的 |ρ_diff|（肌电泄漏是加性的，若存在应主要出现在这里）")
+    logger.info("\n[Reference] |rho_diff| of absolute power (EMG leakage is additive and should appear mainly here)")
     for b in BANDS:
         s = sub[(sub.band == b) & (sub.power == "abs")]
         m2 = s.groupby("pid")["rho_diff"].mean()
         abs_summary[b] = float(m2.mean())
         logger.info(f"  {b:<8} |ρ_diff_abs| = {abs(m2.mean()):.4f}   "
-                    f"(相对功率 {abs(band_summary[b][2]):.4f})")
+                    f"(relative power {abs(band_summary[b][2]):.4f})")
     low_abs = float(np.mean([abs_summary[b] for b in LOW_BANDS]))
-    logger.info(f"  低频(δθα) 平均 |ρ_diff|: 绝对 {low_abs:.4f} vs 相对 {abs(low_diff):.4f}")
-    logger.info(f"\n低频(δθα) : ρ_raw={low_raw:.4f}  ρ_diff={low_diff:.4f}")
-    logger.info(f"高频(βγ)   : ρ_raw={high_raw:.4f}  ρ_diff={high_diff:.4f}")
+    logger.info(f"  Low frequencies (delta/theta/alpha), mean |rho_diff|: absolute {low_abs:.4f} vs relative {abs(low_diff):.4f}")
+    logger.info(f"\nLow frequencies (delta/theta/alpha): rho_raw={low_raw:.4f}  rho_diff={low_diff:.4f}")
+    logger.info(f"High frequencies (beta/gamma):  rho_raw={high_raw:.4f}  rho_diff={high_diff:.4f}")
 
     # (C1)
     c1 = abs(low_diff) < 0.30 and abs(high_diff) > abs(low_diff)
-    logger.info(f"\n[C1] 低频 |ρ_diff| = {abs(low_diff):.4f} < 0.30 且 低于高频 "
-                f"(|{high_diff:.4f}|)  -> {'通过' if c1 else '未通过'}")
+    logger.info(f"\n[C1] low-frequency |rho_diff| = {abs(low_diff):.4f} < 0.30 and below the high frequencies "
+                f"(|{high_diff:.4f}|)  -> {'pass' if c1 else 'fail'}")
 
     # (C2)
     logger.info("\n" + "=" * 66)
-    logger.info("EMG(12维) -> EEG 频带相对功率：被试内 5 折 CV R²")
+    logger.info("EMG (12 features) -> EEG band relative power: within-participant 5-fold CV R²")
     logger.info("=" * 66)
     r2s = {}
     for b in BANDS:
         s = dr[(dr.split == "all") & (dr.band == b)]["cv_r2"].dropna()
         r2s[b] = float(s.mean())
-        logger.info(f"  {b:<8} R² = {s.mean():+.4f}   (残差保留 {max(0, 1-s.mean())*100:.1f}%)")
+        logger.info(f"  {b:<8} R² = {s.mean():+.4f}   (residual variance kept {max(0, 1-s.mean())*100:.1f}%)")
     low_r2 = float(np.mean([r2s[b] for b in LOW_BANDS]))
     high_r2 = float(np.mean([r2s[b] for b in HIGH_BANDS]))
     c2 = low_r2 <= 0.20
-    logger.info(f"  低频均值 R² = {low_r2:+.4f} (残差保留 {max(0,1-low_r2)*100:.1f}%) -> "
-                f"{'通过' if c2 else '未通过'} (阈值 R² ≤ 0.20)")
-    logger.info(f"  高频均值 R² = {high_r2:+.4f}")
+    logger.info(f"  Low-frequency mean R² = {low_r2:+.4f} (residual variance kept {max(0,1-low_r2)*100:.1f}%) -> "
+                f"{'pass' if c2 else 'fail'} (threshold R² <= 0.20)")
+    logger.info(f"  High-frequency mean R² = {high_r2:+.4f}")
 
-    # (C3) 区域级 —— 注意必须用**区域均值**而非通道计数：
-    #      frontal 占 25 通道中的 11 个，按通道计数会必然占据 top6，是假阳性判据。
+    # (C3) Region level: the **region mean** must be used, not a channel count:
+    #      frontal covers 11 of the 25 channels, so a channel count would inevitably put it in the top 6, a false-positive criterion.
     logger.info("\n" + "=" * 66)
-    logger.info("区域级 |ρ_diff|（相对功率，各频带分别相关后取均值）")
+    logger.info("Region-level |rho_diff| (relative power; correlated per band, then averaged)")
     logger.info("=" * 66)
     reg_mean = (sub[sub.power == "rel"]
                 .groupby(["pid", "region"])["rho_diff"].mean()
@@ -290,89 +290,89 @@ def main():
         logger.info(f"  {rname:<10} {reg_mean[rname]:+.4f} ± {reg_sd[rname]:.4f}")
     max_reg = float(reg_mean.abs().max())
     c3 = max_reg < 0.05
-    logger.info(f"[C3] 所有区域 |ρ_diff| ≤ {max_reg:.4f} < 0.05 → "
-                f"相对功率口径下**不存在可分辨的区域性 EMG 耦合** -> "
-                f"{'通过' if c3 else '未通过'}")
-    logger.info("     与 ds007526 上「去掉额+颞仅损失 2.1 pt」一致：无需靠区域规避来躲伪迹。")
+    logger.info(f"[C3] all regions |rho_diff| <= {max_reg:.4f} < 0.05 -> "
+                f"no detectable regional EMG coupling in the relative-power measure -> "
+                f"{'pass' if c3 else 'fail'}")
+    logger.info("     Consistent with the ds007526 result that dropping frontal + temporal costs only 2.1 points: no region-based artefact avoidance is needed.")
 
-    logger.info("\n通道级 |ρ_diff| 排序（δ-α 合并 × EMG_RMS，仅作描述，不作判据）")
+    logger.info("\nChannel-level |rho_diff| ranking (delta-alpha pooled x EMG_RMS; descriptive only, not a criterion)")
     cs = dc[dc.split == "all"].groupby(["channel", "region"])["rho_diff"].mean()
     cs_abs = cs.abs().sort_values(ascending=False)
     for (ch, rg), v in cs_abs.head(6).items():
         logger.info(f"  {ch:<6} ({rg:<10}) {cs.loc[(ch, rg)]:+.4f}")
 
-    # (C4) 加性泄漏应主要落在**绝对功率**上（关键判据）
+    # (C4) additive leakage should mainly affect **absolute power** (key criterion)
     logger.info("\n" + "=" * 66)
-    logger.info("(C4) 绝对功率 vs 相对功率的 EMG 耦合")
+    logger.info("(C4) EMG coupling of absolute vs relative power")
     logger.info("=" * 66)
     n_bands_abs_gt = 0
     for b in BANDS:
         a_, r_ = abs(abs_summary[b]), abs(band_summary[b][2])
         flag = a_ > r_
         n_bands_abs_gt += int(flag)
-        logger.info(f"  {b:<8} |ρ_diff| 绝对 {a_:.4f}  vs  相对 {r_:.4f}   "
-                    f"{'绝对更高 ✓' if flag else '相对更高'}")
+        logger.info(f"  {b:<8} |rho_diff| absolute {a_:.4f}  vs  relative {r_:.4f}   "
+                    f"{'absolute higher' if flag else 'relative higher'}")
     c4 = n_bands_abs_gt == len(BANDS)
-    logger.info(f"[C4] {n_bands_abs_gt}/{len(BANDS)} 个频带的绝对功率 EMG 耦合更高 -> "
-                f"{'通过' if c4 else '未通过'}")
-    logger.info("     含义：加性的肌电成分主要抬高**绝对**功率；归一化后的**相对**功率基本不含它。")
-    logger.info("     ★ 与 ds007526 完全吻合：仅绝对功率 0.6332 < 全特征 0.7595 < 仅相对功率 0.7714")
+    logger.info(f"[C4] {n_bands_abs_gt}/{len(BANDS)} bands with stronger EMG coupling of absolute power -> "
+                f"{'pass' if c4 else 'fail'}")
+    logger.info("     Meaning: the additive muscle component mainly raises **absolute** power; the normalised **relative** power contains essentially none of it.")
+    logger.info("     * Fully consistent with ds007526: absolute power only 0.6332 < all features 0.7595 < relative power only 0.7714")
 
-    verdict = ("四条判据全部通过：行走态 EEG 的低频判别信息**不是肌电驱动** —— "
-               "低频相对功率与 EMG 的窗口级耦合近乎为零、EMG 回归残差保留 ≥ 97%、"
-               "无区域性 EMG 热点、且加性肌电成分只落在绝对功率上（而相对功率正是判别力最强的特征族）"
+    verdict = ("all four criteria passed: the low-frequency discriminative information of the walking-state EEG is **not EMG-driven**: "
+               "the window-level coupling between low-frequency relative power and EMG is close to zero, the EMG regression keeps >= 97% of the variance, "
+               "there is no regional EMG hotspot, and the additive muscle component affects only absolute power (relative power being the most discriminative feature family)"
                if (c1 and c2 and c3 and c4) else
-               f"部分判据未通过 (C1={c1}, C2={c2}, C3={c3}, C4={c4}) —— 需按结论削弱处理")
+               f"some criteria failed (C1={c1}, C2={c2}, C3={c3}, C4={c4}): the conclusion must be weakened accordingly")
     logger.info(f"\n★ {verdict}")
 
-    # ---------- 结果 md ----------
-    L = ["# FoG 数据集上的 EMG 直接控制：行走态 EEG 是否被同期肌电解释", "",
-         f"- 数据：MultimodalFoG 清洗产物，{len(pids)} 名被试（全为 PD），"
-         f"窗口 3 s 无重叠 @250 Hz",
-         "- EEG 25 通道（0.5–40 Hz 带通 + 50 Hz 陷波）；**EMG 4 通道（20–200 Hz 带通）**",
-         "- ds007526 **没有 EMG 通道**，本分析补上 18_ 三条间接控制所缺的直接证据", "",
-         "## 三种相关口径", "",
-         "| 口径 | 含义 |", "|---|---|",
-         "| ρ_raw | 原始窗口级相关 —— **上界**，含任务进程共同漂移（疲劳/步速/觉醒） |",
-         "| ρ_detrend | 线性去趋势后 |",
-         "| **ρ_diff** | 一阶差分后 —— **严格下界**，只看窗口间同步涨落；"
-         "**肌电泄漏是瞬时的，故这是真正关心的量** |", "",
-         "判读：ρ_raw 大而 ρ_diff 小 ⇒ 共同漂移，不是肌电泄漏。", "",
-         "## 频带汇总（各区域均值，n=10）", "",
-         "| 频带 | ρ_raw | ρ_detrend | ρ_diff | ρ_diff(绝对功率) | CV R² | 残差保留 |",
+    # ---------- Result report ----------
+    L = ["# Direct EMG control on the FoG dataset: is the walking-state EEG explained by concurrent muscle activity?", "",
+         f"- Data: cleaned output of MultimodalFoG, {len(pids)} participants (all PD), "
+         f"3 s non-overlapping windows at 250 Hz",
+         "- 25 EEG channels (0.5-40 Hz band-pass + 50 Hz notch); **4 EMG channels (20-200 Hz band-pass)**",
+         "- ds007526 has **no EMG channel**; this analysis adds the direct evidence missing from the three indirect controls in artefact_controls.py", "",
+         "## Three correlation measures", "",
+         "| Measure | Meaning |", "|---|---|",
+         "| rho_raw | raw window-level correlation, **upper bound**, includes common drift with task progression (fatigue / gait speed / arousal) |",
+         "| rho_detrend | after linear detrending |",
+         "| **rho_diff** | after first differencing, **strict lower bound**, only window-to-window covariation; "
+         "**EMG leakage is instantaneous, so this is the quantity of interest** |", "",
+         "Interpretation: rho_raw large and rho_diff small => common drift, not EMG leakage.", "",
+         "## Band summary (mean over regions, n = 10)", "",
+         "| Band | rho_raw | rho_detrend | rho_diff | rho_diff (absolute power) | CV R² | residual kept |",
          "|---|---|---|---|---|---|---|"]
     for b in BANDS:
         r0, r1, r2 = band_summary[b]
         L.append(f"| {b} | {r0:.4f} | {r1:.4f} | {r2:.4f} | {abs_summary[b]:+.4f} | "
                  f"{r2s[b]:+.4f} | {max(0, 1-r2s[b])*100:.1f}% |")
-    L += ["", f"- 低频(δ/θ/α) ρ_raw = {low_raw:.4f}, **ρ_diff = {low_diff:.4f}**",
-          f"- 高频(β/γ) ρ_raw = {high_raw:.4f}, ρ_diff = {high_diff:.4f}",
-          f"- **绝对功率 vs 相对功率**（低频）：|ρ_diff| = {low_abs:.4f} vs "
-          f"{abs(low_diff):.4f} —— 肌电泄漏是**加性**的，若存在应主要出现在绝对功率上", "",
-          "## 判据（预声明）", "",
-          f"- **(C1) 低频不被 EMG 驱动**: |ρ_diff| = {abs(low_diff):.4f} < 0.30 且低于高频 "
-          f"→ {'通过' if c1 else '未通过'}",
-          f"- **(C2) 低频不是 EMG 的线性函数**: 低频 CV R² = {low_r2:+.4f} "
-          f"（残差保留 {max(0,1-low_r2)*100:.1f}%）≤ 0.20 → {'通过' if c2 else '未通过'}",
-          f"- **(C3) 无区域性 EMG 热点**: 所有区域 |ρ_diff| ≤ {max_reg:.4f} < 0.05 → "
-          f"{'通过' if c3 else '未通过'}"
-          "（判据用**区域均值**；按通道计数会因额区占 11/25 通道而必然通过，是假阳性判据）",
-          f"- **(C4) 加性肌电只落在绝对功率上**: {n_bands_abs_gt}/{len(BANDS)} 个频带的 "
-          f"绝对功率 EMG 耦合更高 → {'通过' if c4 else '未通过'}", "",
-          "## 区域级（相对功率）", "",
-          "| 区域 | ρ_diff (mean ± SD) |", "|---|---|"]
+    L += ["", f"- Low frequencies (delta/theta/alpha): rho_raw = {low_raw:.4f}, **rho_diff = {low_diff:.4f}**",
+          f"- High frequencies (beta/gamma): rho_raw = {high_raw:.4f}, rho_diff = {high_diff:.4f}",
+          f"- **Absolute vs relative power** (low frequencies): |rho_diff| = {low_abs:.4f} vs "
+          f"{abs(low_diff):.4f}; EMG leakage is **additive** and should appear mainly in absolute power", "",
+          "## Criteria (pre-declared)", "",
+          f"- **(C1) Low frequencies not EMG-driven**: |rho_diff| = {abs(low_diff):.4f} < 0.30 and below the high frequencies "
+          f"-> {'pass' if c1 else 'fail'}",
+          f"- **(C2) Low frequencies not a linear function of EMG**: low-frequency CV R² = {low_r2:+.4f} "
+          f"(residual variance kept {max(0,1-low_r2)*100:.1f}%) <= 0.20 -> {'pass' if c2 else 'fail'}",
+          f"- **(C3) No regional EMG hotspot**: all regions |rho_diff| <= {max_reg:.4f} < 0.05 -> "
+          f"{'pass' if c3 else 'fail'}"
+          "(the criterion uses **region means**; a channel count would inevitably pass because frontal covers 11/25 channels, a false-positive criterion)",
+          f"- **(C4) Additive muscle activity affects only absolute power**: {n_bands_abs_gt}/{len(BANDS)} bands with "
+          f"stronger EMG coupling of absolute power -> {'pass' if c4 else 'fail'}", "",
+          "## Region level (relative power)", "",
+          "| Region | rho_diff (mean ± SD) |", "|---|---|"]
     for rname, v in reg_mean.abs().sort_values(ascending=False).items():
         L.append(f"| {rname} | {reg_mean[rname]:+.4f} ± {reg_sd[rname]:.4f} |")
-    L += ["", "## 通道级 |ρ_diff| 最高的 6 个通道（仅描述，不作判据）", "",
-          "| 通道 | 区域 | ρ_diff |", "|---|---|---|"]
+    L += ["", "## Six channels with the highest channel-level |rho_diff| (descriptive only, not a criterion)", "",
+          "| Channel | Region | rho_diff |", "|---|---|---|"]
     for (ch, rg), v in cs_abs.head(6).items():
         L.append(f"| {ch} | {rg} | {cs.loc[(ch, rg)]:+.4f} |")
     L += ["", f"**{verdict}**", "",
-          "> 限制：EMG 已被带通至 20–200 Hz，故本分析中的「EMG 能量」只覆盖 20 Hz 以上；",
-          "> 若存在 20 Hz 以下的肌电成分则未被计入。窗口按任务段拼接，"
-          "段边界的跳变由差分口径部分吸收。"]
+          "> Limitation: the EMG is band-passed to 20-200 Hz, so the EMG energy in this analysis covers only frequencies above 20 Hz;",
+          "> any muscle component below 20 Hz is not included. Windows are concatenated by task block, "
+          "and the jumps at block boundaries are partly absorbed by the differencing."]
     (out / "summary.md").write_text("\n".join(L), encoding="utf-8")
-    logger.info(f"\n结果保存至 {out}")
+    logger.info(f"\nResults saved to {out}")
 
 
 if __name__ == "__main__":

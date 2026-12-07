@@ -1,22 +1,22 @@
 """
-reliability.py — 分类器分数的拆半可靠性 + 去噪天花板
+reliability.py - Split-half reliability of the classifier scores and the noise-corrected ceiling
 
-为什么做这一步:
-    观测到 macro-BA 0.72 之后，有两种互斥解释:
-        (a) 效应本身就这么大(真·中等效应)
-        (b) 真实效应更大，但被测量噪声压低了(测不准)
-    拆半可靠性能把两者分开，并给出"再多测也最多能到多少"的上界。
+Why this step:
+    After observing a macro-BA of 0.72 there are two mutually exclusive interpretations:
+        (a) the effect is genuinely of this size (a true moderate effect)
+        (b) the true effect is larger but attenuated by measurement noise (unreliable measurement)
+    Split-half reliability separates the two and gives an upper bound on what longer recordings could achieve.
 
-方法（按 leakage 审计步骤 13.2）:
-    * 拆法用**奇偶窗**（不是前后半）—— 前后半会混入慢漂移/警觉度下降，低估可靠性
-    * 关键量是**分类器分数**的可靠性，不是特征的可靠性
-      （绝对功率类特征含被试级增益因子，两半间完美复现，会把可靠性抬得很高却不携带判别信息）
-    * 分数必须是**折外分数**（样本不在其训练折内）—— 样本内可靠性其实是个过拟合探测器
-    * A、B 两半用同一套折划分；另报"交叉种子"口径作保守下限
-    * Spearman-Brown 外推:  ρ_full = 2r/(1+r)； ρ(kT) = k·ρ/(1+(k-1)ρ)
-    * 去噪天花板:  BA_ceiling = Φ( Φ⁻¹(BA_obs) / √ρ )      ⚠ 仅适用于二分类
+Method (step 13.2 of the leakage audit):
+    * Windows are split by **odd/even index**, not into first and second halves; a first/second split mixes in slow drift and
+      falling alertness and underestimates reliability
+      * The quantity of interest is the reliability of the **classifier score**, not of the features
+      (absolute-power features contain a participant-level gain factor and replicate perfectly between halves, which inflates reliability without carrying discriminative information)
+    * The scores must be **out-of-fold** (a sample is never in its own training fold); in-sample reliability is really an overfitting detector
+    * Halves A and B share the same fold assignment; a "cross-seed" variant is also reported as a conservative lower bound
+    * Spearman-Brown extrapolation:  rho_full = 2r / (1 + r);  rho(kT) = k * rho / (1 + (k - 1) * rho);  noise-corrected ceiling:  BA_ceiling = Phi( Phi^-1(BA_obs) / sqrt(rho) )      [binary classification only]
 
-用法:
+Usage:
     python reliability.py --task pigd_td --view walk --limit 0
 """
 import argparse
@@ -43,7 +43,7 @@ _sp.loader.exec_module(m02)
 
 logger = setup_logger("reliability")
 
-BA_OBS = 0.7236      # ExtraTrees + walk 特征 的 pooled OOF macro-BA（来自 13/15 脚本）
+BA_OBS = 0.7236      # pooled out-of-fold macro-BA of ExtraTrees + walk features (from the earlier five-fold runs)
 
 
 def cohort(task):
@@ -71,17 +71,17 @@ def folds_of(task):
 
 def own_folds(subs, y, seed):
     n_min = int(min(np.bincount(y)))
-    k = max(2, min(5, n_min))          # 小样本时自动降折数, 避免 ValueError
+    k = max(2, min(5, n_min))          # reduce the number of folds automatically for small samples to avoid a ValueError
     skf = StratifiedKFold(n_splits=k, shuffle=True, random_state=seed)
     return [(list(np.array(subs)[tr]), [], list(np.array(subs)[te]))
             for tr, te in skf.split(subs, y)]
 
 
 # ============================================================
-# 1. 奇偶窗拆半特征
+# 1. Odd/even split-half features
 # ============================================================
 def build_half_features(subs, target_chs, view, limit=0):
-    """对每个被试, 取 walk(或 rest) 窗口的奇数/偶数下标, 分别提特征。"""
+    """For each participant, take the odd- and even-indexed walk (or rest) windows and extract features from each half."""
     sf = PREPROCESS["sf_target"]
     fa, fb, used = {}, {}, []
     t0 = time.time()
@@ -92,24 +92,24 @@ def build_half_features(subs, target_chs, view, limit=0):
         w = m02.to_microvolt(cache[view])          # (n_win, n_ch, n_samp), µV
         if w.shape[0] < 8:
             continue
-        A, B = w[0::2], w[1::2]                    # 奇偶窗
+        A, B = w[0::2], w[1::2]                    # odd / even windows
         fa[s] = m02.extract_all_features(A, target_chs, sf)
         fb[s] = m02.extract_all_features(B, target_chs, sf)
         used.append(s)
         if (i + 1) % 10 == 0:
             el = time.time() - t0
-            logger.info(f"  拆半特征进度 {i+1}/{len(subs)}  "
-                        f"({el:.0f}s, 预计剩余 {el/(i+1)*(len(subs)-i-1):.0f}s)")
+            logger.info(f"  Split-half features {i+1}/{len(subs)}  "
+                        f"({el:.0f}s, about {el/(i+1)*(len(subs)-i-1):.0f}s remaining)")
         if limit and len(used) >= limit:
             break
     return pd.DataFrame(fa).T, pd.DataFrame(fb).T, used
 
 
 # ============================================================
-# 2. 折外决策分数
+# 2. Out-of-fold decision scores
 # ============================================================
 def oof_scores(X, labels_map, fold_list):
-    """返回 {sub_id: P(TD)} 的折外分数。"""
+    """Return the out-of-fold scores as {sub_id: P(TD)}."""
     sub_index = set(X.index)
     out = {}
     for tr, va, te in fold_list:
@@ -157,9 +157,9 @@ def main():
     logger.info(f"reliability  task={args.task}  view={args.view}  n={len(subs)}")
     logger.info("=" * 60)
 
-    logger.info("\n--- 1. 奇偶窗拆半特征提取（这一步最慢）---")
+    logger.info("\n--- 1. Odd/even split-half feature extraction (the slowest step) ---")
     FA, FB, used = build_half_features(subs, target_chs, args.view, args.limit)
-    logger.info(f"  完成 {len(used)} 人, 特征维度 {FA.shape[1]}")
+    logger.info(f"  Done for {len(used)} participants, feature dimension {FA.shape[1]}")
 
     sub_list = [s for s in used if s in labels_map]
     y = np.array([labels_map[s] for s in sub_list])
@@ -167,7 +167,7 @@ def main():
     f_same = [(tr, va, [s for s in te if s in sub_list]) for tr, va, te in f_same]
     f_cross = own_folds(sub_list, y, seed=7)
 
-    logger.info("\n--- 2. 折外决策分数 ---")
+    logger.info("\n--- 2. Out-of-fold decision scores ---")
     sA = oof_scores(FA, labels_map, f_same)
     sB_same = oof_scores(FB, labels_map, f_same)
     sB_cross = oof_scores(FB, labels_map, f_cross)
@@ -180,50 +180,50 @@ def main():
     b2 = np.array([sB_cross[s] for s in common_c])
     r_cross = pearson(np.array([sA[s] for s in common_c]), b2)
 
-    logger.info(f"  同折划分: r_half = {r_same:.4f}  (n={len(common)})")
-    logger.info(f"  交叉种子: r_half = {r_cross:.4f}  (n={len(common_c)})")
-    r_use = min(r_same, r_cross)          # 保守口径
-    logger.info(f"  → 采用保守值 r_half = {r_use:.4f}")
+    logger.info(f"  Same fold assignment: r_half = {r_same:.4f}  (n={len(common)})")
+    logger.info(f"  Cross-seed: r_half = {r_cross:.4f}  (n={len(common_c)})")
+    r_use = min(r_same, r_cross)          # conservative choice
+    logger.info(f"  -> conservative value used: r_half = {r_use:.4f}")
 
     rho = 2 * r_use / (1 + r_use)
-    logger.info(f"  Spearman-Brown 外推到全时长: rho = {rho:.4f}")
+    logger.info(f"  Spearman-Brown extrapolation to the full recording: rho = {rho:.4f}")
 
-    logger.info("\n--- 3. 去噪天花板 ---")
-    logger.info(f"  观测 BA_obs = {BA_OBS:.4f}   (⚠ 该公式仅适用于二分类)")
+    logger.info("\n--- 3. Noise-corrected ceiling ---")
+    logger.info(f"  Observed BA_obs = {BA_OBS:.4f}   (the formula holds for binary classification only)")
     z = norm.ppf(BA_OBS)
     rows = []
     for k in [1, 2, 4, 8]:
         rk = k * rho / (1 + (k - 1) * rho)
         ceil = norm.cdf(z / np.sqrt(rk))
-        rows.append({"倍率": f"{k}×", "rho": rk, "BA_ceiling": ceil})
-        logger.info(f"  时长 {k:>1}× : rho={rk:.4f}  BA_ceiling={ceil:.4f}")
+        rows.append({"factor": f"{k}x", "rho": rk, "BA_ceiling": ceil})
+        logger.info(f"  Recording length {k:>1}x : rho={rk:.4f}  BA_ceiling={ceil:.4f}")
 
-    # 判读
+    # Interpretation
     c1 = rows[0]["BA_ceiling"]
-    logger.info("\n--- 4. 判读 ---")
+    logger.info("\n--- 4. Interpretation ---")
     if rho >= 0.9:
-        qual = "优秀"
+        qual = "excellent"
     elif rho >= 0.75:
-        qual = "良好"
+        qual = "good"
     elif rho >= 0.6:
-        qual = "一般"
+        qual = "fair"
     else:
-        qual = "差"
-    logger.info(f"  分数可靠性 rho = {rho:.4f} ({qual})")
-    logger.info(f"  天花板 BA ≤ {c1:.4f}（即使用无限长的记录也无法超过）")
-    logger.info(f"  观测 BA = {BA_OBS:.4f}  →  与天花板的距离 = {c1 - BA_OBS:+.4f}")
+        qual = "poor"
+    logger.info(f"  Score reliability rho = {rho:.4f} ({qual})")
+    logger.info(f"  Ceiling BA <= {c1:.4f} (cannot be exceeded even with recordings of unlimited length)")
+    logger.info(f"  Observed BA = {BA_OBS:.4f}  ->  distance to the ceiling = {c1 - BA_OBS:+.4f}")
     if c1 - BA_OBS < 0.02:
-        logger.info("  ⇒ 天花板几乎贴着观测值: 测量噪声不是限制因素, "
-                    "效应本身就是这个量级（真·中等效应）")
+        logger.info("  => The ceiling is close to the observed value: measurement noise is not the limiting factor, "
+                    "the effect is of this size (a true moderate effect)")
     else:
-        logger.info("  ⇒ 天花板明显高于观测值: 延长/降噪还有空间")
+           logger.info("  => The ceiling is clearly above the observed value: longer or less noisy recordings could still help")
 
     out_dir = RESULT_DIR / "subtype" / f"{args.task}_reliability_{args.view}"
     out_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame([{"metric": "r_half_same_folds", "value": r_same},
                   {"metric": "r_half_cross_seed", "value": r_cross},
-                  {"metric": "r_half_used(保守)", "value": r_use},
-                  {"metric": "rho_full(SB外推)", "value": rho},
+                  {"metric": "r_half_used (conservative)", "value": r_use},
+                  {"metric": "rho_full (Spearman-Brown)", "value": rho},
                   {"metric": "BA_obs", "value": BA_OBS},
                   {"metric": "BA_ceiling", "value": c1}]) \
       .to_csv(str(out_dir / "reliability.csv"), index=False)
@@ -231,22 +231,22 @@ def main():
     pd.DataFrame({"participant_id": common, "score_A": a, "score_B": b}) \
       .to_csv(str(out_dir / "split_half_scores.csv"), index=False)
 
-    L = [f"# {args.task} / {args.view} — 拆半可靠性与去噪天花板", "",
-         "| 量 | 值 |", "|---|---|",
-         f"| r_half（同折划分） | {r_same:.4f} |",
-         f"| r_half（交叉种子，保守） | {r_cross:.4f} |",
-         f"| r_half（采用） | {r_use:.4f} |",
-         f"| rho_full（SB 外推到全时长） | {rho:.4f} |",
+    L = [f"# {args.task} / {args.view} - split-half reliability and noise-corrected ceiling", "",
+         "| Quantity | Value |", "|---|---|",
+         f"| r_half (same fold assignment) | {r_same:.4f} |",
+         f"| r_half (cross-seed, conservative) | {r_cross:.4f} |",
+         f"| r_half (used) | {r_use:.4f} |",
+         f"| rho_full (Spearman-Brown extrapolation to the full recording) | {rho:.4f} |",
          f"| BA_obs | {BA_OBS:.4f} |",
          f"| BA_ceiling | {c1:.4f} |", "",
-         "## 时长外推", "", "| 记录倍率 | rho | BA_ceiling |", "|---|---|---|"]
+         "## Extrapolation to longer recordings", "", "| Recording length | rho | BA_ceiling |", "|---|---|---|"]
     for r in rows:
-        L.append(f"| {r['倍率']} | {r['rho']:.4f} | {r['BA_ceiling']:.4f} |")
-    L += ["", f"分数可靠性 rho={rho:.4f}（{qual}）。",
-          f"天花板 BA ≤ {c1:.4f}，观测 BA = {BA_OBS:.4f}，距离 {c1-BA_OBS:+.4f}。", "",
-          "⚠ BA_ceiling = Φ(Φ⁻¹(BA_obs)/√ρ) 仅适用于二分类（锚点 0.5）。"]
+        L.append(f"| {r['factor']} | {r['rho']:.4f} | {r['BA_ceiling']:.4f} |")
+    L += ["", f"Score reliability rho={rho:.4f} ({qual}).",
+          f"Ceiling BA <= {c1:.4f}, observed BA = {BA_OBS:.4f}, distance {c1-BA_OBS:+.4f}.", "",
+          "BA_ceiling = Phi(Phi^-1(BA_obs)/sqrt(rho)) holds for binary classification only (anchor 0.5)."]
     (out_dir / "summary.md").write_text("\n".join(L), encoding="utf-8")
-    logger.info(f"\n结果保存至 {out_dir}")
+    logger.info(f"\nResults saved to {out_dir}")
 
 
 if __name__ == "__main__":
