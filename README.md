@@ -44,10 +44,10 @@ Run in this order.
 | Microstate maps per window | `microstate_maps.py` | window cache for back-fitting |
 | Main LOSO results (Table 2, Figs. 2, 5) | `loso_main.py` | `results_nomuscle/loso_main/` |
 | Protocol ladder, permutations, equalisation, C-grid (Tables 3–4, Fig. 4) | `robustness.py` | `results_nomuscle/robustness/` |
-| Split-half reliability (Fig. S2) | `reliability.py` | reliability tables |
+| Split-half reliability under LOSO (Fig. S2) | `reliability.py` | `results_nomuscle/subtype/pigd_td_reliability_walk/` |
 | Artefact controls | `artefact_controls.py` | control tables |
 | Cross-dataset EMG control (Fig. 3) | `preprocess_fog.py`, `emg_control.py` | cleaned MultimodalFoG windows, EMG control tables |
-| Figures | `fig_loso_subtype.py`, `fig_emg_control_rev1.py`, `fig_supp_s9_rev1.py` | manuscript figures |
+| Figures | `fig_loso_subtype.py`, `fig_emg_control_rev1.py`, `fig_reliability.py`, `fig_supp_s9_rev1.py` | manuscript figures |
 
 `microstate_lib.py` and `loso_lib.py` are imported as libraries (templates, back-fitting, DeLong
 and bootstrap helpers). `config.py` resolves every path relative to the repository.
