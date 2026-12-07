@@ -9,13 +9,13 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-RAW_DATA_DIR = PROJECT_ROOT / "data" / "raw" / "ds00007526"        # public dataset, read-only
+RAW_DATA_DIR = PROJECT_ROOT / "data" / "raw" / "ds007526"        # public dataset, read-only
 LOG_DIR      = PROJECT_ROOT / "logs"
 
 # Cleaned data and results are written to a tag-specific folder so that runs
 # with different pipelines never overwrite each other.
 RUN_TAG = "nomuscle"
-CLEAN_DATA_DIR = PROJECT_ROOT / "data" / "clean" / f"ds00007526_{RUN_TAG}"
+CLEAN_DATA_DIR = PROJECT_ROOT / "data" / "clean" / f"ds007526_{RUN_TAG}"
 RESULT_DIR     = PROJECT_ROOT / f"results_{RUN_TAG}"
 
 CACHE_DIR    = CLEAN_DATA_DIR / "participant_cache"   # preprocessed EEG windows

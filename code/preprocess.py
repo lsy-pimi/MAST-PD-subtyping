@@ -2,12 +2,12 @@
 preprocess.py - EEG preprocessing and quality control
 
 Input:
-    data/raw/ds00007526/               # read-only, never overwritten
+    data/raw/ds007526/               # read-only, never overwritten
         ├── participants.tsv            # 144 participants
         └── sub-XXX/eeg/*.set           # raw EEGLAB EEG (250 Hz, 65 ch)
 
 Output:
-    data/clean/ds00007526/
+    data/clean/ds007526/
         ├── participants_clean.tsv      # 132 participants after screening
         ├── target_montage.tsv          # 60-channel target montage
         ├── participant_cache/          # preprocessed participant-level cache (.npz)

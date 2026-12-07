@@ -2,17 +2,17 @@
 features.py - Feature extraction and cross-validation splits
 
 Input:
-    data/clean/ds00007526/participant_cache/   # cache written by preprocess.py
-    data/clean/ds00007526/participants_clean.tsv
-    data/clean/ds00007526/target_montage.tsv
+    data/clean/ds007526/participant_cache/   # cache written by preprocess.py
+    data/clean/ds007526/participants_clean.tsv
+    data/clean/ds007526/target_montage.tsv
 
 Output:
-    data/clean/ds00007526/cv_splits/            # five-fold cross-validation partitions
+    data/clean/ds007526/cv_splits/            # five-fold cross-validation partitions
         ├── fold_0_train.tsv
         ├── fold_0_val.tsv
         ├── fold_0_test.tsv
         └── ... (fold_1 ~ fold_4)
-    data/clean/ds00007526/features/            # participant-level engineered features
+    data/clean/ds007526/features/            # participant-level engineered features
         ├── features_rest.tsv
         ├── features_walk.tsv
         └── features_diff.tsv

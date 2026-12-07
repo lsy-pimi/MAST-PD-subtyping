@@ -2,7 +2,7 @@
 subtype_labels.py - Derive HC / PIGD / TD labels and rebuild the participant-level fold assignments
 
 Input:
-    data/clean/ds00007526[_tag]/participants_clean.tsv   (127 participants)
+    data/clean/ds007526[_tag]/participants_clean.tsv   (127 participants)
 
 Output:
     same folder/subtype_labels.tsv                    one row per participant: group / subtype / usable
