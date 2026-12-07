@@ -111,14 +111,10 @@ def load_participant_cache(sub_id: str, target_chs: list[str]) -> dict | None:
 def to_microvolt(data: np.ndarray) -> np.ndarray:
     """Convert EEG amplitude from volts (V) to microvolts (uV).
 
-    Fix P0 (the root-cause remedy for the collapse of the ML baseline):
-    The cached data are in volts (measured mean |x| ~ 7e-6, i.e. 7 uV). Estimating the PSD
-    with Welch directly on V puts the absolute power at ~ 1e-11 V^2, which causes three problems:
-        1. The cross-participant scale of the absolute-power columns is tiny (~ 1e-12); RobustScaler
-           amplifies them by 1e11-1e12, they dominate the L2 penalty and suppress the discriminative columns (the main cause of the ML collapse);
-        2. They are of the same order as the 1e-10 guard in the denominator of the relative power, which distorts rel_* features;
-        3. The magnitude of the time-domain features (physically readable in uV) is not intuitive.
-    After the conversion to uV the absolute power is ~ 1e-1 uV^2 and these problems disappear.
+    The cached data are in volts, which puts the absolute power at ~ 1e-11 V^2. After conversion
+    to uV the absolute power is ~ 1e-1 uV^2, so that (1) the absolute-power columns are no longer
+    amplified by 1e11-1e12 by RobustScaler and do not dominate the L2 penalty, (2) they are far
+    above the guard term of the relative power, and (3) the time-domain features stay readable.
     """
     return np.asarray(data, dtype=np.float64) * 1e6
 
@@ -137,10 +133,7 @@ def extract_spectral_features(data: np.ndarray, sf: int) -> np.ndarray:
     for ch in range(n_ch):
         freqs, psd = welch(data[ch], fs=sf, nperseg=min(256, n_samp))
         band_powers = {}
-        # Fix P0: the guard term is lowered from 1e-10 to 1e-12.
-        # The former 1e-10 was of the same order as the true band power in uV^2 and distorted the denominator
-        # of the relative power (with the old data in V the true power was only ~ 1e-11, raised more than tenfold
-        #  by the + 1e-10 term, so rel_* was systematically compressed). With uV the true power is ~ 1e-1 and 1e-12 only guards against division by zero.
+        # 1e-12 only guards against division by zero; the band power in uV^2 is of the order of 1e-1.
         total_power = np.sum(psd[(freqs >= 0.5) & (freqs <= 40)]) + 1e-12
 
         for band, (flo, fhi) in BANDS.items():

@@ -2,9 +2,9 @@
 """
 loso_main.py - Comparison of all feature families under the main protocol (LOSO + balanced LR) and the HC vs PD task
 
-Background: all claims of the earlier submission rested on a stratified five-fold ExtraTrees protocol, whereas the
-revised manuscript uses participant-level leave-one-subject-out (LOSO) + L2 LogisticRegression (balanced, C = 1.0).
-This script completes the feature families that previously existed only under the ExtraTrees protocol under the **same LOSO protocol**, so that the main table is fully self-consistent:
+The main protocol of the manuscript is participant-level leave-one-subject-out (LOSO) + L2 LogisticRegression
+(balanced, C = 1.0). This script evaluates all feature families under this protocol, so that the main table is
+fully self-consistent:
 
   Task A (subtypes PIGD vs TD, n = 87)
     Spectral120 / Spectral30 / MAST-15 (K * band * 15 regions) / **microstate dynamics, 11 features** / **clinical variables**
@@ -160,7 +160,7 @@ def mast_and_dyn(s, cond, T, reg_idx, n_r):
 
 
 def load_sub_labels():
-    """PIGD = 0, TD = 1 (as in the manuscript and the earlier submission); HC is not part of the subtype task."""
+    """PIGD = 0, TD = 1; HC is not part of the subtype task."""
     return m31.load_labels()
 
 

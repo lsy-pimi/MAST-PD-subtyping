@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
-"""fig_loso_subtype.py - Redraw Figure 2 and Figure 5 of the manuscript from the LOSO summary.
-
-Revision 1 (Reviewer 2, Comment 3): larger fonts, legends moved out of the axes, main conclusions annotated directly in the figure.
-The original outputs Fig2_subtype_results_LOSO.png / Fig9_microstate_2x2_LOSO.png are left unchanged.
+"""fig_loso_subtype.py - Redraw Figure 2 and Figure 5 of the manuscript: larger fonts, legends outside the axes,
+main conclusions annotated directly in the figure.
 
 Data: results_nomuscle/loso_main/subtype_summary.csv (AUC, 95% CI and DeLong p per cell)
 Output: results_nomuscle/figures_manuscript/Fig2_subtype_results_LOSO_rev1.png
@@ -24,8 +22,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 plt.rcParams.update({
     "font.family": "DejaVu Sans",
-    # Revision 1 (Reviewer 2, Comment 3): smaller canvas and larger fonts, so that at the 15.75 cm column width
-    # the main text is >= 7.5 pt and the value labels >= 6.5 pt (the original 9.4 in canvas with 6.4 pt labels gave 3.5 pt)
+    # font sizes chosen so that at the 15.75 cm column width the main text is >= 7.5 pt
     "font.size": 9,
     "axes.linewidth": 0.8,
     "savefig.dpi": 600,

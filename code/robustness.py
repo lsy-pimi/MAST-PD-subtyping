@@ -1,18 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-robustness.py - Three robustness checks before submitting the new main claim (condition x task interaction)
+robustness.py - Robustness checks of the condition x task interaction
 
-Background: the main protocol is LOSO + balanced L2-LR (loso_main.py). The stored numbers show
+The main protocol is LOSO + balanced L2-LR (loso_main.py). Its results are
   Task A, PIGD vs TD : Spectral120  rest 0.482 -> walk 0.701  (+0.219, p = 0.0012)
   Task B, HC vs PD   : Spectral120  rest 0.739 -> walk 0.706  (-0.033, p = 0.60)
-i.e. the best condition reverses with the task. This is the new backbone of the argument, so three predictable reviewer objections have to be closed:
+i.e. the best condition reverses with the task. Three alternative explanations are tested:
 
-  (1) stab: rest = 0.482 is below chance; is this just noise or regularisation sensitivity of an LR fitted on 120 features
+  (1) stab: rest = 0.482 is below chance; is this noise or regularisation sensitivity of an LR fitted on 120 features
            and few participants?  -> C grid x several seeds x label-permutation test (same LOSO protocol)
   (2) win: the number of walk windows ranges from 2 to 297 and 15 participants differ by more than 10 windows between
            conditions; is the condition gain due to the amount of data?  -> window-count-matched subsampling + Spearman correlation of score and window count
   (3) ladder: does the interaction hold only under the strict protocol?
            -> three-level protocol ladder on the same features: window-level random split (leaky) / participant-level 5-fold / LOSO
+  (4) equalise: the same comparison after subsampling both conditions to a common number of windows
 
 Only participant-level spectral features are used (Spectral120 / Spectral30), without MAST or microstate dynamics:
 these two families need no fold-internal templates, are cheap to compute and are exactly the families carrying the interaction.

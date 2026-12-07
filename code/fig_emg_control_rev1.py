@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-"""fig_emg_control_rev1.py - Rebuild Figure 3 of the manuscript (direct EMG control on the FoG dataset).
-
-Revision 1 (Reviewer 2, Comment 3): larger fonts, legends moved out of the axes, one line stating the conclusion under each panel title.
-Same logic as the original figure code; the data are read directly from the CSV files, no numbers are typed by hand.
+"""fig_emg_control_rev1.py - Rebuild Figure 3 of the manuscript (direct EMG control on the FoG dataset): larger fonts, legends
+outside the axes, one line stating the conclusion under each panel title.
+The data are read directly from the CSV files.
 
 Data: results_nomuscle/fog_emg_control/band_correlations.csv, regression_r2.csv
 Output: results_nomuscle/figures_manuscript/Fig3_emg_control_rev1.png
@@ -20,8 +19,7 @@ SRC = ROOT / "results_nomuscle" / "fog_emg_control"
 OUT = ROOT / "results_nomuscle" / "figures_manuscript"
 OUT.mkdir(parents=True, exist_ok=True)
 
-# Canvas width 9.0 in; when reduced to the 15.75 cm column the scale factor is about 0.69:
-# base 10 pt -> 6.9 pt, value labels 8.5 pt -> 5.9 pt (the original 9.6 in canvas with 6.2 pt labels gave 4.0 pt)
+# Canvas width 9.0 in; when reduced to the 15.75 cm column the scale factor is about 0.69.
 plt.rcParams.update({
     "font.family": "DejaVu Sans",
     "font.size": 10,

@@ -43,7 +43,7 @@ _sp.loader.exec_module(m02)
 
 logger = setup_logger("reliability")
 
-BA_OBS = 0.7236      # pooled out-of-fold macro-BA of ExtraTrees + walk features (from the earlier five-fold runs)
+BA_OBS = 0.7236      # pooled out-of-fold macro-BA of the ExtraTrees baseline with walk features
 
 
 def cohort(task):
